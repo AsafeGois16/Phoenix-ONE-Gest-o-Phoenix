@@ -140,9 +140,11 @@ function volunteered(question,messages){
  if(/\bqual (?:e |é )?o destino\b/.test(q)&&/\b(?:viajaremos|destino|vamos para|iremos para)\b/.test(text))return true
  return false
 }
-function questionsFor(messages,product){
+function questionsFor(messages,product,verifiedIdentityType=null){
  const {hasPlan,thirdParty}=prevState(messages)
- const type=identityType(messages,product),renewal=newOrRenewal(messages)
+ // Apenas o perfil autenticado e autorizado do Junior pode dispensar a pergunta PF/PJ.
+ // Um CPF digitado ou o nome do WhatsApp não confirmam titularidade.
+ const type=verifiedIdentityType||identityType(messages,product),renewal=newOrRenewal(messages)
  return approvedQuestionsFor(product,{type,renewal,hasPlan,thirdParty})
 }
 function recentQuestionCount(messages,questions){
@@ -159,13 +161,27 @@ function offer(product){
  const line=patLine.has(product)?'Auto/RE':'Benefícios da Phoenix'
  return safe('Com as informações disponíveis, um consultor pode concluir a avaliação. Posso encaminhar sua solicitação à equipe de '+line+'?')
 }
+// O Junior envia somente as últimas 20 mensagens: a intenção Auto pode sair
+// da janela quando o cliente envia a apólice. A pergunta explícita sobre a
+// placa, já enviada pelo próprio agente, é evidência de continuidade do ramo
+// (não é evidência de identidade, cobertura ou conteúdo do anexo).
+function autoAttachmentAfterHistoryTruncation(messages){
+ const list=Array.isArray(messages)?messages:[]
+ const last=list.at(-1)
+ if(!inbound(last)||!isImageMetadata(last)||!photoWasRequested(list))return false
+ const lastAgent=[...list.slice(0,-1)].reverse().find(outbound)
+ if(!lastAgent||!/\b(?:encaminhar|enviar|mandar)\b.{0,100}\bapolice atual\b/.test(fold(lastAgent.text)))return false
+ const reset=list.findLastIndex(m=>inbound(m)&&/\b(?:outro assunto|quero falar de outro assunto|nova solicitacao)\b/.test(fold(m.text)))
+ const recent=list.slice(reset+1)
+ return recent.some(m=>outbound(m)&&/\b(?:placa do veiculo|o veiculo esta no nome)\b/.test(fold(m.text)))
+}
 /**
  * Returns one deterministic, approved question per message. A photograph is
  * acknowledged only if Junior reports its receipt through trusted metadata.
  * If the question is about sensitive health/identity data, do not collect in
  * this chat. Leave it to authorized human processing.
  */
-export function nextMuriloSdrDecision(messages,{maxQuestions=7,documentIntake=false,verifiedRenewal=null}={}){
+export function nextMuriloSdrDecision(messages,{maxQuestions=7,documentIntake=false,verifiedRenewal=null,verifiedIdentityType=null}={}){
  const list=Array.isArray(messages)?messages:[]
  const last=list.at(-1)
  if(!inbound(last))return null
@@ -177,8 +193,11 @@ export function nextMuriloSdrDecision(messages,{maxQuestions=7,documentIntake=fa
   return safe('Sem problemas, não farei o encaminhamento. Continuamos à disposição.')
 
  const product=detectSdrQuoteProduct(list)
- if(!product||!SDR_PRODUCT_CODES.includes(product))
+ if(!product||!SDR_PRODUCT_CODES.includes(product)){
+  if(autoAttachmentAfterHistoryTruncation(list))
+   return safe('Recebi o anexo indicado pelo sistema. A análise da apólice será feita pela equipe. Posso encaminhar sua renovação à equipe de Auto/RE?')
   return safe('Para direcionar sua cotação à equipe correta, qual tipo de seguro você deseja cotar?')
+ }
  // O Junior confirmou mais de uma apólice da categoria. Nunca selecionar a
  // primeira: confirmar qual renovação e entregar a escolha ao consultor.
  if(verifiedRenewal?.found===true&&verifiedRenewal.count>1){
@@ -196,7 +215,7 @@ export function nextMuriloSdrDecision(messages,{maxQuestions=7,documentIntake=fa
   const locality=healthCityCheck(list)
   if(locality?.type==='question')return safe(locality.reply)
  }
- const questions=questionsFor(list,product)
+ const questions=questionsFor(list,product,verifiedIdentityType)
  // Coleta opcional e uma única vez do número CPF/CNPJ do titular, em todos
  // os 12 produtos Auto/RE. Documento NÃO autentica titular nem libera
  // leitura de apólices; a consulta verificada é atribuição do Gestão Phoenix.
