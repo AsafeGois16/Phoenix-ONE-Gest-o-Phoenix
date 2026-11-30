@@ -120,3 +120,22 @@ test('A lógica é opt-in e revalidação ocorre pelo Junior antes de reutilizar
  assert.match(src,/verifiedRenewalSummary\(verification,info.product\)/)
  assert.match(src,/purpose:'quote',productCode:info.product/)
 })
+
+
+test('REGRESSÃO 30/11: renovação Auto mantém intent renovacao após janela truncada e aceite humano',()=>{
+ const msg=[a('O veículo está no nome de pessoa física (CPF) ou jurídica (CNPJ)?'),c('CPF'),
+  a('Pode me informar a placa do veículo?'),c('ABC1D23'),a('Qual é a seguradora atual?'),c('Allianz'),
+  a('Qual é a classe de bônus atual?'),c('Não sei informar'),
+  a('Pode me encaminhar a apólice atual, por favor?'),c(''),
+  a('Recebi o anexo indicado pelo sistema. A análise da apólice será feita pela equipe. Posso encaminhar sua renovação à equipe de Auto/RE?'),c('Sim')]
+ assert.equal(universalRenewalContext(msg),null) // Pedido inicial saiu das 20 mensagens.
+ const base={agent:'murilo',humanHandoff:true,handoff:{department:'patrimonio',intent:'nova_cotacao'}}
+ const tagged=tagRenewalHandoff(base,msg)
+ assert.equal(tagged.handoff.intent,'renovacao')
+ assert.equal(tagged.handoff.product,'auto')
+ const mismatched=tagRenewalHandoff({...base,handoff:{...base.handoff,product:'residencial'}},msg)
+ assert.equal(mismatched.handoff.intent,'nova_cotacao')
+ const changed=[...msg.slice(0,-2),c('Quero falar de outro assunto'),
+  a('Posso encaminhar sua renovação à equipe de Auto/RE?'),c('Sim')]
+ assert.equal(tagRenewalHandoff(base,changed).handoff.intent,'nova_cotacao')
+})

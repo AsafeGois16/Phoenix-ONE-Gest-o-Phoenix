@@ -72,3 +72,36 @@ test('API consulta contexto verified de Vida e oferece Murilo sem citar a apóli
   assert.doesNotMatch(r.data.reply,/Porto|2026-12-15|apólice n/i)
  })
 })
+
+
+test('REGRESSÃO 30/11: Junior verificou identidade, mas coverage_check ausente não autoriza dizer que existe ou não seguro',async()=>{
+ await withFlags(async()=>{
+  const first=response()
+  globalThis.fetch=async()=>{throw Error('lookup_before_consent')}
+  await respondValidated(payload(base()),first,pin)
+  let calls=0
+  globalThis.fetch=async (_url,options)=>{
+   const body=JSON.parse(options.body)
+   calls++
+   assert.equal(body.action,'identity_context')
+   assert.equal(body.purpose,'quote')
+   assert.equal(body.productCode,'vida')
+   return {ok:true,json:async()=>({
+    status:'verified',verified_at:new Date(Date.now()-30000).toISOString(),
+    expires_at:new Date(Date.now()+300000).toISOString(),
+    field_scopes:['policies.read','profile.basic'],
+    verified_profile:{nome_tratamento:'Mariana',tipo_pessoa:'pf',relacao_com_contrato:'titular'},
+    policies:[] // Sem coverage_check é INCONCLUSIVO, nunca not_found
+   })}
+  }
+  const body={...payload([...base(),out(first.data.reply),inc('Sim')]),verification_ref:'a'.repeat(48)}
+  const r=response()
+  await respondValidated(body,r,pin)
+  assert.equal(r.statusCode,200)
+  assert.equal(calls,1)
+  assert.equal(r.data.agent,'clara')
+  assert.match(r.data.reply,/Confirmei sua identidade, mas não consegui concluir a consulta de Seguro Vida/i)
+  assert.doesNotMatch(r.data.reply,/Não localizei|Confirmei que existe/i)
+  assert.match(r.data.reply,/ao Murilo/i)
+ })
+})
