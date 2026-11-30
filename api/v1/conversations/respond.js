@@ -295,7 +295,14 @@ export async function respondValidated(body,res,pin=null){
     return replyToJunior({agent:'clara',reply:question,humanHandoff:false,handoff:null})
    }
    const summary=verifiedRenewalSummary(verification,stage.product)
-   return replyToJunior({agent:'clara',reply:universalRenewalSwitchMessage(stage,summary?summary.found:null),
+   // Diagnóstico sem dados pessoais, documentos, apólices ou referências.
+   // "verified" confirma a identidade; coverage_check confirma a categoria.
+   console.info('phoenix_renewal_lookup',JSON.stringify({
+    phase:'clara',product:stage.product,status:verification.status,
+    scope:verification.field_scopes?.includes('policies.read')===true,
+    coverageCheckValid:Boolean(summary),trustedRefPresent:Boolean(trustedRef)
+   }))
+   return replyToJunior({agent:'clara',reply:universalRenewalSwitchMessage(stage,summary?summary.found:null,verification.status==='verified'),
     humanHandoff:false,handoff:null})
   }
  }
@@ -439,8 +446,18 @@ export async function respondValidated(body,res,pin=null){
      v4:true,verificationRef:trustedRef,purpose:'quote',productCode:info.product
     })
     const summary=verifiedRenewalSummary(verification,info.product)
-    if(summary){
-     const next=nextMuriloSdrDecision(activeMessages,{verifiedRenewal:summary,documentIntake:false})
+    const profile=verification.status==='verified'&&verification.field_scopes?.includes('profile.basic')&&
+     verification.verified_profile?.relacao_com_contrato==='titular'?verification.verified_profile:null
+    const verifiedIdentityType=profile?.tipo_pessoa==='pf'?'cpf':profile?.tipo_pessoa==='pj'?'cnpj':null
+    console.info('phoenix_renewal_lookup',JSON.stringify({
+     phase:'murilo',product:info.product,status:verification.status,
+     coverageCheckValid:Boolean(summary),profileTypeAvailable:Boolean(verifiedIdentityType),
+     trustedRefPresent:Boolean(trustedRef)
+    }))
+    if(summary||verifiedIdentityType){
+     const next=nextMuriloSdrDecision(activeMessages,{
+      verifiedRenewal:summary,verifiedIdentityType,documentIntake:false
+     })
      if(next)return replyToJunior(next)
     }
    }
