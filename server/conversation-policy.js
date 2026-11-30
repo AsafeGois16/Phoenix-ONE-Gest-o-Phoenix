@@ -198,6 +198,10 @@ export function portfolioFocus(messages){
    if(isAssistanceEligibilityQuestion(t))return 'assistance'
    if(/\b(?:coberturas?|franquias?|capital segurado)\b/.test(t))return 'coverages'
    if(/\b(?:pendencias?|documentos pendentes|o que esta pendente)\b/.test(t))return 'pending'
+   // Consulta combinada deve conservar o resumo original da carteira:
+   // seguros cadastrados + vencidos + próximo vencimento (sem inventar dados).
+   if(/\b(?:meus seguros|quais seguros|seguros|apolices)\b/.test(t)&&
+      /\b(?:parcelas?|vencimentos?|boletos?|pagamentos?|mensalidades?)\b/.test(t))return 'summary'
    if(/\b(?:parcelas?|vencimentos?|boletos?|pagamentos?|mensalidades?)\b/.test(t))return 'installments'
    if(/\b(?:seguros?|apolices?|seguradoras?)\b/.test(t))return 'summary'
  }
