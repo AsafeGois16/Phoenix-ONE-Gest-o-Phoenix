@@ -565,10 +565,21 @@ export async function respondValidated(body,res,pin=null){
        .then(data=>{timing.knowledgeMs=Math.round(performance.now()-started);return {data}})
        .catch(error=>({error}))
    }
+   // Consulta informativa de seguros e parcelas: preservar a integração
+   // identity_context original do Junior (CPF/CNPJ + prova verificada).
+   // O V4 continua exclusivo para consultas V4 de cotação/renovação.
+   // Se só houver verification_ref e nenhum documento, manter o caminho V4
+   // vinculado ao protocolo, pois a rota legada exige a chave documental.
+   const legacyPortfolio=agent==='clara'&&document?.status==='valid'&&
+    isVerifiedReadonlyContext(activeMessages)
    const identityStarted=performance.now()
    const identity=await juniorIdentityContext(body.conversation_id,body.protocolo,document,proof,controller.signal,
-    v4Enabled?{v4:true,verificationRef:trustedRef,purpose:'service'}:{})
+    legacyPortfolio?{}:v4Enabled?{v4:true,verificationRef:trustedRef,purpose:'service'}:{})
    timing.identityMs=Math.round(performance.now()-identityStarted)
+   // Diagnóstico sem CPF, nome, nascimento, telefone, apólice ou parcelas.
+   if(legacyPortfolio)console.info('phoenix_portfolio_lookup',JSON.stringify({
+    adapter:'legacy',status:identity.status,verified:identity.status==='verified'
+   }))
    if(trustedRef&&['verification_required','verification_expired'].includes(identity.status)){
     return replyToJunior({agent,reply:'A confirmação de identidade anterior expirou ou não está disponível neste protocolo. Para sua segurança, pode informar novamente o CPF ou CNPJ do titular para iniciar uma nova validação?',humanHandoff:false,handoff:null})
    }
