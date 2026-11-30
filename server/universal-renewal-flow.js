@@ -124,7 +124,23 @@ export function tagRenewalHandoff(payload,messages){
  if(payload?.humanHandoff!==true||!payload.handoff||
     !['murilo','clara'].includes(payload.agent)||
     !['patrimonio','beneficios'].includes(payload.handoff.department))return payload
- const info=universalRenewalContext(messages)
+ let info=universalRenewalContext(messages)
+ // Quando o Junior recorta a conversa nas últimas 20 mensagens, a fala
+ // original "renovar Seguro Auto" pode desaparecer. Aceitar somente a
+ // continuidade inequívoca do PRÓPRIO agente: placa solicitada + apólice
+ // solicitada + convite explícito para renovar com Auto/RE, aceito pelo cliente.
+ if(!info&&payload.agent==='murilo'&&payload.handoff.department==='patrimonio'){
+  const list=Array.isArray(messages)?messages:[]
+  const last=fold(list.at(-1)?.text)
+  const reset=list.findLastIndex(m=>incoming(m)&&/\b(?:outro assunto|nova solicitacao)\b/.test(fold(m.text)))
+  const scoped=list.slice(reset+1)
+  const offer=[...scoped.slice(0,-1)].reverse().find(outgoing)
+  const renewAutoOffer=offer&&/\bposso encaminhar sua renovacao a equipe de auto\/re\b/.test(fold(offer.text))
+  const vehicleQuestion=scoped.some(m=>outgoing(m)&&/\bplaca do veiculo\b/.test(fold(m.text)))
+  const documentQuestion=scoped.some(m=>outgoing(m)&&/\bencaminhar a apolice atual\b/.test(fold(m.text)))
+  if(yes(last)&&renewAutoOffer&&vehicleQuestion&&documentQuestion)
+   info={product:'auto'}
+ }
  if(!info)return payload
  // Não reutilizar o ramo de uma renovação antiga se o handoff real disser
  // respeito a outro produto; isso também evita criar categoria errada no Junior.
