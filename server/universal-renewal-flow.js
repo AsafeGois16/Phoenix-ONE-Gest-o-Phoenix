@@ -81,10 +81,11 @@ export function universalRenewalClaraStage(messages){
  if(earlier&&deniedDocument(last,earlier.text))return {stage:'continue',product:info.product,label:info.label}
  return {stage:'verify',product:info.product,label:info.label}
 }
-export function universalRenewalSwitchMessage(info,found){
+export function universalRenewalSwitchMessage(info,found,identityConfirmed=false){
  const prefix=found===true?'Confirmei que existe Seguro '+info.label+' no cadastro autorizado. ':
   found===false?'Não localizei Seguro '+info.label+' nesta consulta. Podemos continuar com a cotação normalmente. ':
-  'Não consegui confirmar o cadastro com segurança neste momento. Podemos continuar com a cotação normalmente. '
+  identityConfirmed?'Confirmei sua identidade, mas não consegui concluir a consulta de Seguro '+info.label+' neste momento. Podemos continuar com a cotação normalmente. ':
+  'Não consegui verificar se há Seguro '+info.label+' cadastrado nesta consulta. Podemos continuar com a cotação normalmente. '
  return prefix+'Posso encaminhar sua renovação ao Murilo, nosso assistente comercial, para continuar o atendimento?'
 }
 /**
