@@ -240,3 +240,48 @@ test('SDR: recusa de encaminhamento não reabre a oferta nem gera lead',()=>{
  assert.doesNotMatch(decision.reply,/\?/)
  assert.doesNotMatch(decision.reply,/posso encaminhar/i)
 })
+
+
+test('REGRESSÃO 30/11: anexo da renovação Auto não perde ramo com janela de 20 mensagens',()=>{
+ // O Junior envia apenas últimas 20 mensagens. A primeira mensagem "Seguro Auto"
+ // já saiu da janela, mas Murilo perguntou a placa e solicitou a apólice.
+ const messages=[
+  out('O veículo está no nome de pessoa física (CPF) ou jurídica (CNPJ)?'),
+  inc('CPF'),
+  out('Pode me informar a placa do veículo? Se for zero-quilômetro sem placa, basta informar.'),
+  inc('ABC1D23'),
+  out('Qual é a seguradora atual?'),inc('Allianz'),
+  out('Qual é a classe de bônus atual?'),inc('Não sei informar'),
+  out('Pode me encaminhar a apólice atual, por favor?'),
+  inc('',{media_received:true,media_kind:'image'})
+ ]
+ assert.equal(detectSdrQuoteProduct(messages),null)
+ const decision=nextMuriloSdrDecision(messages)
+ assert.match(decision.reply,/Recebi o anexo/i)
+ assert.match(decision.reply,/equipe de Auto\/RE/i)
+ assert.doesNotMatch(decision.reply,/qual tipo de seguro/i)
+ assert.doesNotMatch(decision.reply,/analisei|verifiquei a apólice|coberturas da apólice/i)
+ assert.equal(decision.humanHandoff,false) // Somente após aceite humano
+ const accepted=confirmedOfferHandoff([...messages,out(decision.reply),inc('Sim')],'murilo')
+ assert.equal(accepted?.handoff?.department,'patrimonio')
+})
+test('SDR: não inferir Auto de anexo sem âncora de veículo ou depois de mudança de assunto',()=>{
+ const noAnchor=[out('Pode me encaminhar a apólice atual, por favor?'),inc('',{media_received:true,media_kind:'image'})]
+ const without=nextMuriloSdrDecision(noAnchor)
+ assert.match(without.reply,/qual tipo de seguro/i)
+ const switched=[out('Pode me informar a placa do veículo?'),inc('ABC1D23'),
+  inc('Quero falar de outro assunto'),out('Pode me encaminhar a apólice atual, por favor?'),
+  inc('',{media_received:true,media_kind:'image'})]
+ assert.match(nextMuriloSdrDecision(switched).reply,/qual tipo de seguro/i)
+})
+test('SDR: PF do titular confirmado pelo Junior não é perguntado novamente',()=>{
+ const messages=[inc('Quero renovar meu Seguro Auto do Onix 2023'),
+  out('Sou o Murilo, do time comercial da Phoenix Insurance.'),
+  inc('Gostaria de prosseguir')]
+ const without=nextMuriloSdrDecision(messages)
+ // Marca/ano e tipo de contratação foram declarados ou podem ser solicitados.
+ assert.match(without.reply,/pessoa física|CPF|placa|marca|modelo/i)
+ const withVerified=nextMuriloSdrDecision(messages,{verifiedIdentityType:'cpf'})
+ assert.doesNotMatch(withVerified.reply,/O veículo está no nome de pessoa física/i)
+ assert.equal(withVerified.humanHandoff,false)
+})
