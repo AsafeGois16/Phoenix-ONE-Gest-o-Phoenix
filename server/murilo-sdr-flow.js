@@ -230,6 +230,9 @@ export function nextMuriloSdrDecision(messages,{maxQuestions=7,documentIntake=fa
  let next=null
  for(const q of questions){
   if(q.sensitive||privateDetails.test(q.text))continue
+  // Tipo de pessoa confirmado no perfil autorizado do Junior: não perguntar
+  // novamente PF/CNPJ. O número do documento nunca é uma prova por si só.
+  if(verifiedIdentityType&&/\b(?:pessoa fisica \(cpf\) ou juridica \(cnpj\)|pelo cpf ou cnpj)\b/.test(fold(q.text)))continue
   if(asked.has(q.id)||volunteered(q.text,list)||verifiedRenewalAnswered(q.text,verifiedRenewal))continue
   next=q
   break
