@@ -169,3 +169,17 @@ test('Número único confirmado: não exigir que cliente reenvie a apólice já 
   assert.match(noNumber.data.reply,/encaminhar a apólice atual/i)
  })
 })
+
+test('Nova categoria ou novo assunto nunca herda o aceite de consulta anterior',()=>{
+ const different=[...base,inc('Agora quero renovar meu Seguro de Vida')]
+ assert.equal(renewalRecheckAuthorized(different),null)
+ const newTopic=[...base,inc('Quero falar de outro assunto'),inc('Quero renovar meu Seguro Auto')]
+ assert.equal(renewalRecheckAuthorized(newTopic),null)
+ const afterPortfolio=[
+  inc('Quais seguros eu tenho na Phoenix?'),
+  out('Conferi as informações autorizadas do seu cadastro. Seguros: Automóvel.'),
+  inc('Quero falar de outro assunto'),
+  inc('Quero renovar meu Seguro Vida')
+ ]
+ assert.equal(renewalRecheckAuthorized(afterPortfolio),null)
+})
