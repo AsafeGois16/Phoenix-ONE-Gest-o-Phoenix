@@ -53,15 +53,21 @@ export function renewalRecheckAuthorized(messages){
  const list=Array.isArray(messages)?messages:[]
  const info=universalRenewalContext(list)
  if(!info?.queryable)return null
- const offerAt=list.findLastIndex(m=>outgoing(m)&&isUniversalRenewalOffer(m.text))
+ // Renovação de novo produto ou assunto posterior não herda autorizações
+ // de uma consulta antiga e distinta.
+ const reset=list.findLastIndex(m=>incoming(m)&&
+  /\b(?:outro assunto|quero falar de outro assunto|nova solicitacao)\b/.test(fold(m.text)))
+ const scoped=list.slice(reset+1)
+ const offerAt=scoped.findLastIndex(m=>outgoing(m)&&isUniversalRenewalOffer(m.text)&&
+  fold(m.text).includes('seguro '+fold(info.label)))
  if(offerAt>=0){
-  const reply=list.slice(offerAt+1).find(incoming)
+  const reply=scoped.slice(offerAt+1).find(incoming)
   if(reply&&yes(reply.text))return info
  }
- const summaryAt=list.findLastIndex(m=>outgoing(m)&&
+ const summaryAt=scoped.findLastIndex(m=>outgoing(m)&&
   /^conferi as informacoes autorizadas do seu cadastro\b/.test(fold(m.text)))
  if(summaryAt<0)return null
- const askedPortfolio=list.slice(0,summaryAt).some(m=>incoming(m)&&
+ const askedPortfolio=scoped.slice(0,summaryAt).some(m=>incoming(m)&&
   /\b(?:meus seguros|quais seguros|minhas apolices|meus contratos)\b/.test(fold(m.text)))
  return askedPortfolio?info:null
 }
