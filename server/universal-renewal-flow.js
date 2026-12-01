@@ -89,6 +89,44 @@ export function universalRenewalSwitchMessage(info,found,identityConfirmed=false
  return prefix+'Posso encaminhar sua renovação ao Murilo, nosso assistente comercial, para continuar o atendimento?'
 }
 /**
+ * Consulta original do Gestão Phoenix: só um retorno autenticamente 'verified'
+ * autoriza afirmar que existe uma categoria na carteira. O legado já devolve
+ * policies[] e installments[] para serviço; aqui aproveitamos APENAS a
+ * existência da categoria, sem divulgar apólice, seguradora ou valores.
+ * Ausência na lista NUNCA prova ausência do seguro (resposta inconclusiva).
+ */
+export function legacyVerifiedCategoryPresence(result,product){
+ if(result?.status!=='verified'||!Array.isArray(result.policies)||!validProductCode(product))return null
+ const labels={
+  auto:/\\b(?:auto|automovel|carro)\\b/,moto:/\\b(?:moto|motocicleta)\\b/,
+  frota:/\\b(?:frota)\\b/,residencial:/\\b(?:residencial|residencia|habitacional)\\b/,
+  empresarial:/\\b(?:empresarial|patrimonial)\\b/,vida:/\\b(?:vida|individual)\\b/,
+  vida_grupo:/\\b(?:vida em grupo|vida grupo|vida coletiva|vida empresarial)\\b/,
+  saude:/\\b(?:saude|medico|hospitalar)\\b/,odonto:/\\b(?:odonto|odontologico|dental)\\b/,
+  viagem:/\\b(?:viagem)\\b/,rc:/\\b(?:responsabilidade civil|rc)\\b/,
+  fianca:/\\b(?:fianca)\\b/,ap:/\\b(?:acidentes pessoais|acidentes pessoais individual)\\b/,
+  previdencia:/\\b(?:previdencia)\\b/,garantia:/\\b(?:garantia)\\b/,
+  bike:/\\b(?:bicicleta|bike)\\b/,pet:/\\b(?:pet|animal)\\b/
+ }
+ const matcher=labels[product]
+ if(!matcher)return null
+ const matched=result.policies.filter(policy=>{
+  if(!policy||typeof policy!=='object'||Array.isArray(policy))return false
+  const status=fold(policy.status||'')
+  if(/\\b(?:cancelad|inativ|encerrad|rescindid)\\w*/.test(status))return false
+  const code=fold(policy.product_code||'')
+  if(code&&validProductCode(code))return code===product
+  const category=fold([policy.ramo,policy.linha].filter(x=>typeof x==='string').join(' '))
+  if(product==='auto'&&/\\b(?:moto|frota|motocicleta)\\b/.test(category))return false
+  if(product==='vida'&&/\\b(?:grupo|coletiv|empresarial)\\w*/.test(category))return false
+  return matcher.test(category)
+ })
+ // Não inferir ausência de policies=[]: a Bridge legada pode retornar parcial.
+ if(!matched.length)return null
+ return {found:true,product,count:matched.length,insurer:null,expiry:null}
+}
+
+/**
  * O contrato atualizado do Junior distingue resultado de cobertura
  * explicitamente: nunca inferir "not_found" de policies=[].
  * Com Auto/Moto/Frota, a contagem representa o grupo consultado.
