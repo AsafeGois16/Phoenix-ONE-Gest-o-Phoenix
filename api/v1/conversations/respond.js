@@ -20,7 +20,7 @@ import {detectV41QuoteProduct,summarizeV41VerifiedQuote,replyV41VerifiedQuote} f
 import {validVerificationRef,verifiedGreeting} from '../../../server/v4-verified-context.js'
 import {assessBackofficeIntake,detectBackofficeStatusRequest,activeMovementHistory,isStandaloneNewRequest,isAdministrativeMovementRequest} from '../../../server/backoffice-routing.js'
 import {movementDocumentPrompt,verifiedMovementDecision} from '../../../server/verified-movement.js'
-import {shouldLookupPersonalData,firstMuriloAppearance,ensureMuriloIntro,isReadonlyConsultation,isVerifiedReadonlyContext,portfolioFocus,formatVerifiedPortfolio,requestedPortfolioProduct,isCommercialRequest,ensureClaraIntro,dedupeClaraIntroductions,hideIdentifierPlaceholders,observedAgentIntroductions,omitRepeatedAgentIntroduction} from '../../../server/conversation-policy.js'
+import {shouldLookupPersonalData,firstMuriloAppearance,ensureMuriloIntro,isReadonlyConsultation,isVerifiedReadonlyContext,portfolioFocus,formatVerifiedPortfolio,requestedPortfolioProduct,isCommercialRequest,ensureClaraIntro,dedupeClaraIntroductions,hideIdentifierPlaceholders,observedAgentIntroductions,omitRepeatedAgentIntroduction,isMuriloAfterPortfolioSwitch} from '../../../server/conversation-policy.js'
 
 import {operationalRouting,LEGACY_COMMERCIAL_ROUTES} from '../../../server/orchestration-operational.js'
 import {nextMuriloSdrDecision,muriloMediaReceived} from '../../../server/murilo-sdr-flow.js'
@@ -165,13 +165,20 @@ export async function respondValidated(body,res,pin=null){
   // A apresentação confirmada no histórico do Junior tem o mesmo peso da flag
   // persistida. Nunca repetir a apresentação se qualquer fonte já a observou.
   const spoken=observedAgentIntroductions(body.messages)
-  const seen=Boolean(isClara?(saved?.clara_apresentada||spoken.clara):isMurilo?(saved?.murilo_apresentado||spoken.murilo):false)
+  const afterPortfolioSwitch=isMurilo&&isMuriloAfterPortfolioSwitch(body.messages)
+  // A flag do Junior pode refletir uma apresentação antiga no protocolo.
+  // Na TRANSIÇÃO recém-ocorrida após extrato da Clara, Murilo precisa se
+  // identificar ao iniciar a etapa comercial; não reapresentar nas respostas
+  // seguintes nem em outros fluxos.
+  const seen=Boolean(isClara?(saved?.clara_apresentada||spoken.clara):
+   isMurilo?(afterPortfolioSwitch?false:(saved?.murilo_apresentado||spoken.murilo)):false)
   // Diagnóstico sem PII: permite separar decisão do Phoenix ONE da troca
   // realizada na gestão Junior. Não registrar texto, nome, protocolo ou telefone.
   console.info('phoenix_routing_outcome',JSON.stringify({
    selectedAgent:agent,responseAgent:payload.agent,lastIntent:classifyConversationIntent(last?.text),
    juniorHint:validAgent(body.agent_hint)?body.agent_hint:null,
    muriloObserved:Boolean(spoken.murilo||saved?.murilo_apresentado),
+   muriloPortfolioSwitch:Boolean(afterPortfolioSwitch),
    humanHandoff:Boolean(payload.humanHandoff)
   }))
   // Encaminhamento humano é sempre condicionado ao aceite explícito.
