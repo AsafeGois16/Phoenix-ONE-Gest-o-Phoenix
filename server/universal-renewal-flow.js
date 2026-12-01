@@ -42,6 +42,30 @@ export function universalRenewalContext(messages){
  const product=maps[declared]||declared
  return {product,label:names[product]||null,queryable:validProductCode(product)&&Boolean(names[product])}
 }
+/**
+ * Retomar a verificação só em renovação ATUAL e com autorização comprovada
+ * pelo histórico do protocolo: "sim" ao convite de Clara, ou consulta
+ * informativa previamente pedida pelo cliente e devolvida pela gestão.
+ * Isto autoriza somente uma NOVA consulta validada pelo Junior, nunca
+ * libera dados a partir do texto do histórico.
+ */
+export function renewalRecheckAuthorized(messages){
+ const list=Array.isArray(messages)?messages:[]
+ const info=universalRenewalContext(list)
+ if(!info?.queryable)return null
+ const offerAt=list.findLastIndex(m=>outgoing(m)&&isUniversalRenewalOffer(m.text))
+ if(offerAt>=0){
+  const reply=list.slice(offerAt+1).find(incoming)
+  if(reply&&yes(reply.text))return info
+ }
+ const summaryAt=list.findLastIndex(m=>outgoing(m)&&
+  /^conferi as informacoes autorizadas do seu cadastro\b/.test(fold(m.text)))
+ if(summaryAt<0)return null
+ const askedPortfolio=list.slice(0,summaryAt).some(m=>incoming(m)&&
+  /\b(?:meus seguros|quais seguros|minhas apolices|meus contratos)\b/.test(fold(m.text)))
+ return askedPortfolio?info:null
+}
+
 export function isUniversalRenewalOffer(text){
  return /\bposso confirmar sua identidade e consultar se ha um seguro da categoria\b/.test(fold(text))
 }
