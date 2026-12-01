@@ -117,7 +117,9 @@ test('A lógica é opt-in e revalidação ocorre pelo Junior antes de reutilizar
  const src=readFileSync(new URL('../api/v1/conversations/respond.js',import.meta.url),'utf8')
  assert.match(src,/PHX_UNIVERSAL_RENEWAL_LOOKUP==='true'/)
  assert.match(src,/PHOENIX_ONE_V4_VERIFIED_CONTEXT==='true'/)
- assert.match(src,/verifiedRenewalSummary\(verification,info.product\)/)
+ assert.match(src,/verifiedRenewalSummary\(verified,info.product\)/)
+ assert.match(src,/legacyVerifiedRenewalDetails\(verified,info.product\)/)
+ assert.match(src,/priorVerificationProof\(activeMessages,doc\)/)
  assert.match(src,/purpose:'quote',productCode:info.product/)
 })
 
