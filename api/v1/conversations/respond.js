@@ -25,7 +25,7 @@ import {shouldLookupPersonalData,firstMuriloAppearance,ensureMuriloIntro,isReado
 import {operationalRouting,LEGACY_COMMERCIAL_ROUTES} from '../../../server/orchestration-operational.js'
 import {nextMuriloSdrDecision,muriloMediaReceived} from '../../../server/murilo-sdr-flow.js'
 import {isAutoRenewalForVerification,isAutoPortfolioOffer,verifiedAutoPortfolioDecision} from '../../../server/auto-verified-portfolio-handoff.js'
-import {universalRenewalContext,universalRenewalClaraStage,universalRenewalSwitchMessage,verifiedRenewalSummary,isUniversalRenewalOffer,tagRenewalHandoff} from '../../../server/universal-renewal-flow.js'
+import {universalRenewalContext,universalRenewalClaraStage,universalRenewalSwitchMessage,verifiedRenewalSummary,legacyVerifiedCategoryPresence,isUniversalRenewalOffer,tagRenewalHandoff} from '../../../server/universal-renewal-flow.js'
 import {resolvePilotMode,orchestrationErrorCode} from '../../../server/orchestration-pilot.js'
 export const config={maxDuration:20}
 const DEPARTMENTS=['patrimonio','beneficios','comercial','backoffice',...(process.env.PHOENIX_ONE_JUNIOR_FINANCEIRO_ENABLED==='true'?['financeiro']:[])]
@@ -291,6 +291,36 @@ export async function respondValidated(body,res,pin=null){
     reply:'O documento informado não pôde ser validado. Pode conferir e informar somente o CPF ou CNPJ do titular, se desejar? Também podemos continuar sem a consulta.',
     humanHandoff:false,handoff:null})
    const proof=doc.status==='valid'?extractVerificationProof(activeMessages,doc.type):null
+   // A consulta original de carteira já está homologada no Junior.
+   // Após prova documental no MESMO protocolo, reaproveitar esse resultado
+   // estritamente para EXISTÊNCIA por categoria: nunca exibir detalhes
+   // contratuais nesta renovação nem inferir ausência de lista incompleta.
+   let legacyStatus=null
+   if(!trustedRef&&doc.status==='valid'&&proof){
+    const legacy=await juniorIdentityContext(body.conversation_id,body.protocolo,doc,proof,
+     AbortSignal.timeout(7000))
+    legacyStatus=legacy.status
+    const existing=legacyVerifiedCategoryPresence(legacy,stage.product)
+    console.info('phoenix_renewal_legacy_presence',JSON.stringify({
+     product:stage.product,status:legacy.status,found:Boolean(existing)
+    }))
+    if(existing)return replyToJunior({
+     agent:'clara',reply:universalRenewalSwitchMessage(stage,true,true),
+     humanHandoff:false,handoff:null
+    })
+    // Verificação negativa/bloqueada não autoriza outra tentativa no V4.
+    if(['verification_failed','too_many_attempts','invalid_document','protocol_not_open'].includes(legacy.status))
+     return replyToJunior({agent:'clara',reply:universalRenewalSwitchMessage(stage,null),
+      humanHandoff:false,handoff:null})
+    if(legacy.status==='verification_required'&&['birth_date','cep'].includes(legacy.method)&&
+       (legacy.attemptsLeft===null||legacy.attemptsLeft>0))
+     return replyToJunior({agent:'clara',reply:legacy.method==='birth_date'?
+      'Para confirmar sua identidade, pode informar a data de nascimento do titular no formato DD/MM/AAAA?':
+      'Para confirmar a representação da empresa, pode informar o CEP cadastrado (8 números)?',
+      humanHandoff:false,handoff:null})
+   }
+   // Quando o legado não confirma a categoria, o V4 ainda pode informar
+   // found/not_found explicitamente. Nunca tratar erro/ausência como não possui.
    const verification=await juniorIdentityContext(body.conversation_id,body.protocolo,doc,proof,AbortSignal.timeout(7000),{
     v4:true,verificationRef:trustedRef,purpose:'quote',productCode:stage.product
    })
