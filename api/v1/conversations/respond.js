@@ -27,6 +27,7 @@ import {nextMuriloSdrDecision,muriloMediaReceived} from '../../../server/murilo-
 import {isAutoRenewalForVerification,isAutoPortfolioOffer,verifiedAutoPortfolioDecision} from '../../../server/auto-verified-portfolio-handoff.js'
 import {universalRenewalContext,universalRenewalClaraStage,universalRenewalSwitchMessage,verifiedRenewalSummary,legacyVerifiedCategoryPresence,legacyVerifiedRenewalDetails,renewalRecheckAuthorized,isUniversalRenewalOffer,tagRenewalHandoff} from '../../../server/universal-renewal-flow.js'
 import {resolvePilotMode,orchestrationErrorCode} from '../../../server/orchestration-pilot.js'
+import {recentlyVerifiedRenewal,rememberVerifiedRenewal,clearVerifiedRenewal} from '../../../server/renewal-verified-presence-cache.js'
 export const config={maxDuration:20}
 const DEPARTMENTS=['patrimonio','beneficios','comercial','backoffice',...(process.env.PHOENIX_ONE_JUNIOR_FINANCEIRO_ENABLED==='true'?['financeiro']:[])]
 const formatSchema={
@@ -470,17 +471,20 @@ export async function respondValidated(body,res,pin=null){
    console.info('phoenix_backoffice_intake',JSON.stringify({category:backoffice.type,stage:backoffice.stage||'status_handoff',handoff:shouldTransfer}))
    return replyToJunior({agent:'clara',reply:backoffice.reply,humanHandoff:shouldTransfer,handoff:shouldTransfer?{department:backoffice.department,reason:backoffice.reason,summary:backoffice.summary}:null})
  }
- // Renovação: Murilo revalida o vínculo no MESMO protocolo; a fala da Clara
- // não autoriza copiar dados privados. V4 com verification_ref é preferencial.
- // Quando o Junior não fornece ref, reutilizar a prova documental de Clara
- // apenas para outra consulta LEGADA, cuja resposta deve ser 'verified'.
+ // Murilo: não depender de uma nova consulta à Bridge a CADA resposta.
+ // Somente flags efêmeras (sem números, seguradora, vigência ou prêmio) de
+ // uma verificação 'verified' da Bridge, vinculadas ao protocolo e documento,
+ // podem pular perguntas já resolvidas. Nunca amplia o escopo de autorização.
  if(universalRenewalEnabled&&agent==='murilo'){
   const info=renewalRecheckAuthorized(activeMessages)
   if(info){
    const doc=findInboundDocument(activeMessages)
    const trustedRef=validVerificationRef(body.verification_ref)?body.verification_ref:null
-   let summary=null,verifiedIdentityType=null,adapter='none'
-   if(trustedRef){
+   const cacheScope={conversationId:body.conversation_id,protocolo:body.protocolo,
+    product:info.product,document:doc}
+   let summary=recentlyVerifiedRenewal(cacheScope)
+   let verifiedIdentityType=null,adapter=summary?'recent_verified':'none',lookupStatus='not_requested'
+   if(!summary&&trustedRef){
     const verified=await juniorIdentityContext(body.conversation_id,body.protocolo,doc,null,
      AbortSignal.timeout(7000),{v4:true,verificationRef:trustedRef,purpose:'quote',productCode:info.product})
     summary=verifiedRenewalSummary(verified,info.product)
@@ -488,10 +492,8 @@ export async function respondValidated(body,res,pin=null){
      verified.verified_profile?.relacao_com_contrato==='titular'?verified.verified_profile:null
     verifiedIdentityType=profile?.tipo_pessoa==='pf'?'cpf':profile?.tipo_pessoa==='pj'?'cnpj':null
     adapter='v4'
+    lookupStatus=verified.status
    }
-   // Não inferir titularidade nem verificação a partir do CPF ou da saudação.
-   // Só reaproveitar seguradora, número e vigência quando o Junior confirma
-   // status verified, categoria e UM único contrato.
    if(!summary&&doc.status==='valid'){
     const proof=priorVerificationProof(activeMessages,doc)
     if(proof){
@@ -499,10 +501,16 @@ export async function respondValidated(body,res,pin=null){
       AbortSignal.timeout(7000))
      summary=legacyVerifiedRenewalDetails(verified,info.product)
      adapter='legacy'
+     lookupStatus=verified.status
     }
    }
+   if(summary?.found===true&&summary.count===1)
+    rememberVerifiedRenewal(cacheScope,summary)
+   else if(['verification_failed','too_many_attempts','verification_expired',
+             'invalid_document','protocol_not_open'].includes(lookupStatus))
+    clearVerifiedRenewal(cacheScope)
    console.info('phoenix_renewal_reuse',JSON.stringify({
-    phase:'murilo',product:info.product,adapter,
+    phase:'murilo',product:info.product,adapter,lookupStatus,
     categoryVerified:Boolean(summary?.found),singlePolicy:summary?.count===1,
     insurerAvailable:Boolean(summary?.insurer),numberAvailable:Boolean(summary?.policyNumber),
     expiryAvailable:Boolean(summary?.expiry)

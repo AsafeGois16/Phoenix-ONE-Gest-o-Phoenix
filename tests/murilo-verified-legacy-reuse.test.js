@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {respondValidated} from '../api/v1/conversations/respond.js'
 import {findInboundDocument,priorVerificationProof} from '../server/document-identity.js'
 import {legacyVerifiedRenewalDetails,renewalRecheckAuthorized} from '../server/universal-renewal-flow.js'
+import {clearVerifiedRenewal} from '../server/renewal-verified-presence-cache.js'
 
 const inc=text=>({direction:'inbound',author:'contact',type:'texto',text})
 const out=text=>({direction:'outbound',author:'agent',type:'texto',text})
@@ -43,6 +44,7 @@ async function configured(fn){
  process.env.PHOENIX_ONE_INTERNAL_BRIDGE_TOKEN='fixture-only'
  try{await fn()}
  finally{
+  clearVerifiedRenewal({conversationId:request(base).conversation_id,protocolo:request(base).protocolo,product:'auto',document:findInboundDocument(base)})
   globalThis.fetch=fetchBefore
   flags.forEach((key,i)=>saved[i]===undefined?delete process.env[key]:process.env[key]=saved[i])
  }
@@ -162,6 +164,8 @@ test('Número único confirmado: não exigir que cliente reenvie a apólice já 
   assert.equal(verified.statusCode,200)
   assert.match(verified.data.reply,/utilizado para fins particulares/i)
   assert.doesNotMatch(verified.data.reply,/encaminhar a apólice atual/i)
+  // Simular um NOVO ciclo de verificação sem contexto recente já aprovado.
+  clearVerifiedRenewal({conversationId:request(base).conversation_id,protocolo:request(base).protocolo,product:'auto',document:findInboundDocument(base)})
   // Sem número da apólice verificado, o documento ainda pode ser solicitado.
   globalThis.fetch=async()=>({ok:true,json:async()=>({status:'verified',policies:[{...activePolicy,numero:null}]})})
   const noNumber=response()
