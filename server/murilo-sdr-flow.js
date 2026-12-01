@@ -114,6 +114,11 @@ function verifiedRenewalAnswered(question,verified){
    /\b(?:qual e )?(?:seu |o seu )?(?:plano(?: de saude| odontologico| dental)?|seguro de vida|seguro odontologico) atual\b/.test(q)
  ))return true
  if(verified.expiry&&/\bdata de vencimento da apolice\b/.test(q))return true
+ // Número identificado pelo Junior (uma única apólice da categoria):
+ // não pedir o PDF do cliente apenas para localizar um contrato que a
+ // própria Phoenix já tem cadastrado. A equipe pode pedir documentos
+ // complementares se precisar comparar coberturas ou emitir proposta.
+ if(verified.policyNumber&&/\b(?:encaminhar|enviar|mandar)\b.{0,90}\bapolice atual\b/.test(q))return true
  return false
 }
 function volunteered(question,messages){
