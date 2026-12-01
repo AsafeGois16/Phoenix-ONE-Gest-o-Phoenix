@@ -42,6 +42,36 @@ export function universalRenewalContext(messages){
  const product=maps[declared]||declared
  return {product,label:names[product]||null,queryable:validProductCode(product)&&Boolean(names[product])}
 }
+/**
+ * Retomar a verificação só em renovação ATUAL e com autorização comprovada
+ * pelo histórico do protocolo: "sim" ao convite de Clara, ou consulta
+ * informativa previamente pedida pelo cliente e devolvida pela gestão.
+ * Isto autoriza somente uma NOVA consulta validada pelo Junior, nunca
+ * libera dados a partir do texto do histórico.
+ */
+export function renewalRecheckAuthorized(messages){
+ const list=Array.isArray(messages)?messages:[]
+ const info=universalRenewalContext(list)
+ if(!info?.queryable)return null
+ // Renovação de novo produto ou assunto posterior não herda autorizações
+ // de uma consulta antiga e distinta.
+ const reset=list.findLastIndex(m=>incoming(m)&&
+  /\b(?:outro assunto|quero falar de outro assunto|nova solicitacao)\b/.test(fold(m.text)))
+ const scoped=list.slice(reset+1)
+ const offerAt=scoped.findLastIndex(m=>outgoing(m)&&isUniversalRenewalOffer(m.text)&&
+  fold(m.text).includes('seguro '+fold(info.label)))
+ if(offerAt>=0){
+  const reply=scoped.slice(offerAt+1).find(incoming)
+  if(reply&&yes(reply.text))return info
+ }
+ const summaryAt=scoped.findLastIndex(m=>outgoing(m)&&
+  /^conferi as informacoes autorizadas do seu cadastro\b/.test(fold(m.text)))
+ if(summaryAt<0)return null
+ const askedPortfolio=scoped.slice(0,summaryAt).some(m=>incoming(m)&&
+  /\b(?:meus seguros|quais seguros|minhas apolices|meus contratos)\b/.test(fold(m.text)))
+ return askedPortfolio?info:null
+}
+
 export function isUniversalRenewalOffer(text){
  return /\bposso confirmar sua identidade e consultar se ha um seguro da categoria\b/.test(fold(text))
 }
@@ -95,7 +125,7 @@ export function universalRenewalSwitchMessage(info,found,identityConfirmed=false
  * existência da categoria, sem divulgar apólice, seguradora ou valores.
  * Ausência na lista NUNCA prova ausência do seguro (resposta inconclusiva).
  */
-export function legacyVerifiedCategoryPresence(result,product){
+function matchedVerifiedLegacyPolicies(result,product){
  if(result?.status!=='verified'||!Array.isArray(result.policies)||!validProductCode(product))return null
  const labels={
   auto:/\b(?:auto|automovel|carro)\b/,moto:/\b(?:moto|motocicleta)\b/,
@@ -122,8 +152,30 @@ export function legacyVerifiedCategoryPresence(result,product){
   return matcher.test(category)
  })
  // Não inferir ausência de policies=[]: a Bridge legada pode retornar parcial.
- if(!matched.length)return null
- return {found:true,product,count:matched.length,insurer:null,expiry:null}
+ return matched.length?matched:null
+}
+export function legacyVerifiedCategoryPresence(result,product){
+ const matched=matchedVerifiedLegacyPolicies(result,product)
+ return matched?{found:true,product,count:matched.length,insurer:null,expiry:null}:null
+}
+/**
+ * Resumo transitório, somente memória da requisição. Reutilizar dados apenas
+ * de UMA apólice verificada da categoria; nunca escolher entre várias.
+ * O número identifica o contrato no atendimento, não é exibido ao cliente.
+ */
+export function legacyVerifiedRenewalDetails(result,product){
+ const matched=matchedVerifiedLegacyPolicies(result,product)
+ if(!matched)return null
+ const policy=matched.length===1?matched[0]:null
+ const safe=(s,max)=>typeof s==='string'&&s.trim().length>0&&s.trim().length<=max&&
+  !/[\r\n\u0000-\u001f]/.test(s)?s.trim():null
+ const date=safe(policy?.fim_vigencia,30)
+ return {
+  found:true,product,count:matched.length,identityType:null,
+  insurer:safe(policy?.seguradora,90),
+  expiry:date&&/^(?:\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4})$/.test(date)?date:null,
+  policyNumber:safe(policy?.numero,60)
+ }
 }
 
 /**
@@ -150,6 +202,8 @@ export function verifiedRenewalSummary(verification,product){
  return {found,product,identityType:verification.verified_profile?.tipo_pessoa||null,
   insurer:typeof single?.seguradora==='string'&&single.seguradora.trim()?single.seguradora.trim():null,
   expiry:typeof single?.fim_vigencia==='string'&&/^(?:\d{4}-\d{2}-\d{2}|\d{2}[/]\d{2}[/]\d{4})$/.test(single.fim_vigencia.trim())?single.fim_vigencia.trim():null,
+  policyNumber:typeof single?.numero==='string'&&single.numero.trim().length<=60?
+   single.numero.trim()||null:null,
   count:check.count}
 }
 

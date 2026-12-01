@@ -3,7 +3,7 @@ import {validJuniorProtocol,hasOutboundProtocolMismatch} from '../../../server/p
 import {isAudioOnlyNotice,audioHandoffDecision} from '../../../server/audio-handoff.js'
 import {shadowObserveMegaBrain} from '../../../server/megabrain-observation.js'
 import {readMegaBrainHint} from '../../../server/megabrain-agent-context.js'
-import {findInboundDocument,scrubDocuments,scrubVerificationProof,extractVerificationProof,requiresPersonalLookup,handoffDepartment} from '../../../server/document-identity.js'
+import {findInboundDocument,scrubDocuments,scrubVerificationProof,extractVerificationProof,priorVerificationProof,requiresPersonalLookup,handoffDepartment} from '../../../server/document-identity.js'
 import {documentContinuationState,repeatsDocumentRequest,noRepeatAfterVerified} from '../../../server/document-continuity.js'
 import {selectConversationAgent,classifyConversationIntent,hasExplicitConversationIntent} from '../../../server/agent-routing.js'
 import {firstClaraForNewQuote} from '../../../server/first-clara-concierge.js'
@@ -25,7 +25,7 @@ import {shouldLookupPersonalData,firstMuriloAppearance,ensureMuriloIntro,isReado
 import {operationalRouting,LEGACY_COMMERCIAL_ROUTES} from '../../../server/orchestration-operational.js'
 import {nextMuriloSdrDecision,muriloMediaReceived} from '../../../server/murilo-sdr-flow.js'
 import {isAutoRenewalForVerification,isAutoPortfolioOffer,verifiedAutoPortfolioDecision} from '../../../server/auto-verified-portfolio-handoff.js'
-import {universalRenewalContext,universalRenewalClaraStage,universalRenewalSwitchMessage,verifiedRenewalSummary,legacyVerifiedCategoryPresence,isUniversalRenewalOffer,tagRenewalHandoff} from '../../../server/universal-renewal-flow.js'
+import {universalRenewalContext,universalRenewalClaraStage,universalRenewalSwitchMessage,verifiedRenewalSummary,legacyVerifiedCategoryPresence,legacyVerifiedRenewalDetails,renewalRecheckAuthorized,isUniversalRenewalOffer,tagRenewalHandoff} from '../../../server/universal-renewal-flow.js'
 import {resolvePilotMode,orchestrationErrorCode} from '../../../server/orchestration-pilot.js'
 export const config={maxDuration:20}
 const DEPARTMENTS=['patrimonio','beneficios','comercial','backoffice',...(process.env.PHOENIX_ONE_JUNIOR_FINANCEIRO_ENABLED==='true'?['financeiro']:[])]
@@ -470,33 +470,48 @@ export async function respondValidated(body,res,pin=null){
    console.info('phoenix_backoffice_intake',JSON.stringify({category:backoffice.type,stage:backoffice.stage||'status_handoff',handoff:shouldTransfer}))
    return replyToJunior({agent:'clara',reply:backoffice.reply,humanHandoff:shouldTransfer,handoff:shouldTransfer?{department:backoffice.department,reason:backoffice.reason,summary:backoffice.summary}:null})
  }
- // Renovação verificada: revalidar a consulta por protocolo e produto.
- // Só dados autorizados servem para pular perguntas já respondidas no cadastro.
- if(universalRenewalEnabled&&agent==='murilo'&&
-    activeMessages.some(m=>m?.direction==='outbound'&&m.author==='agent'&&isUniversalRenewalOffer(m.text))){
-  const info=universalRenewalContext(activeMessages)
-  if(info?.queryable){
+ // Renovação: Murilo revalida o vínculo no MESMO protocolo; a fala da Clara
+ // não autoriza copiar dados privados. V4 com verification_ref é preferencial.
+ // Quando o Junior não fornece ref, reutilizar a prova documental de Clara
+ // apenas para outra consulta LEGADA, cuja resposta deve ser 'verified'.
+ if(universalRenewalEnabled&&agent==='murilo'){
+  const info=renewalRecheckAuthorized(activeMessages)
+  if(info){
    const doc=findInboundDocument(activeMessages)
    const trustedRef=validVerificationRef(body.verification_ref)?body.verification_ref:null
-   if(trustedRef||doc.status==='valid'){
-    const verification=await juniorIdentityContext(body.conversation_id,body.protocolo,doc,null,AbortSignal.timeout(7000),{
-     v4:true,verificationRef:trustedRef,purpose:'quote',productCode:info.product
-    })
-    const summary=verifiedRenewalSummary(verification,info.product)
-    const profile=verification.status==='verified'&&verification.field_scopes?.includes('profile.basic')&&
-     verification.verified_profile?.relacao_com_contrato==='titular'?verification.verified_profile:null
-    const verifiedIdentityType=profile?.tipo_pessoa==='pf'?'cpf':profile?.tipo_pessoa==='pj'?'cnpj':null
-    console.info('phoenix_renewal_lookup',JSON.stringify({
-     phase:'murilo',product:info.product,status:verification.status,
-     coverageCheckValid:Boolean(summary),profileTypeAvailable:Boolean(verifiedIdentityType),
-     trustedRefPresent:Boolean(trustedRef)
-    }))
-    if(summary||verifiedIdentityType){
-     const next=nextMuriloSdrDecision(activeMessages,{
-      verifiedRenewal:summary,verifiedIdentityType,documentIntake:false
-     })
-     if(next)return replyToJunior(next)
+   let summary=null,verifiedIdentityType=null,adapter='none'
+   if(trustedRef){
+    const verified=await juniorIdentityContext(body.conversation_id,body.protocolo,doc,null,
+     AbortSignal.timeout(7000),{v4:true,verificationRef:trustedRef,purpose:'quote',productCode:info.product})
+    summary=verifiedRenewalSummary(verified,info.product)
+    const profile=verified.status==='verified'&&verified.field_scopes?.includes('profile.basic')&&
+     verified.verified_profile?.relacao_com_contrato==='titular'?verified.verified_profile:null
+    verifiedIdentityType=profile?.tipo_pessoa==='pf'?'cpf':profile?.tipo_pessoa==='pj'?'cnpj':null
+    adapter='v4'
+   }
+   // Não inferir titularidade nem verificação a partir do CPF ou da saudação.
+   // Só reaproveitar seguradora, número e vigência quando o Junior confirma
+   // status verified, categoria e UM único contrato.
+   if(!summary&&doc.status==='valid'){
+    const proof=priorVerificationProof(activeMessages,doc)
+    if(proof){
+     const verified=await juniorIdentityContext(body.conversation_id,body.protocolo,doc,proof,
+      AbortSignal.timeout(7000))
+     summary=legacyVerifiedRenewalDetails(verified,info.product)
+     adapter='legacy'
     }
+   }
+   console.info('phoenix_renewal_reuse',JSON.stringify({
+    phase:'murilo',product:info.product,adapter,
+    categoryVerified:Boolean(summary?.found),singlePolicy:summary?.count===1,
+    insurerAvailable:Boolean(summary?.insurer),numberAvailable:Boolean(summary?.policyNumber),
+    expiryAvailable:Boolean(summary?.expiry)
+   }))
+   if(summary||verifiedIdentityType){
+    const next=nextMuriloSdrDecision(activeMessages,{
+     verifiedRenewal:summary,verifiedIdentityType,documentIntake:false
+    })
+    if(next)return replyToJunior(next)
    }
   }
  }
