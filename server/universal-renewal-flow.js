@@ -95,7 +95,7 @@ export function universalRenewalSwitchMessage(info,found,identityConfirmed=false
  * existência da categoria, sem divulgar apólice, seguradora ou valores.
  * Ausência na lista NUNCA prova ausência do seguro (resposta inconclusiva).
  */
-export function legacyVerifiedCategoryPresence(result,product){
+function matchedVerifiedLegacyPolicies(result,product){
  if(result?.status!=='verified'||!Array.isArray(result.policies)||!validProductCode(product))return null
  const labels={
   auto:/\b(?:auto|automovel|carro)\b/,moto:/\b(?:moto|motocicleta)\b/,
@@ -122,8 +122,30 @@ export function legacyVerifiedCategoryPresence(result,product){
   return matcher.test(category)
  })
  // Não inferir ausência de policies=[]: a Bridge legada pode retornar parcial.
- if(!matched.length)return null
- return {found:true,product,count:matched.length,insurer:null,expiry:null}
+ return matched.length?matched:null
+}
+export function legacyVerifiedCategoryPresence(result,product){
+ const matched=matchedVerifiedLegacyPolicies(result,product)
+ return matched?{found:true,product,count:matched.length,insurer:null,expiry:null}:null
+}
+/**
+ * Resumo transitório, somente memória da requisição. Reutilizar dados apenas
+ * de UMA apólice verificada da categoria; nunca escolher entre várias.
+ * O número identifica o contrato no atendimento, não é exibido ao cliente.
+ */
+export function legacyVerifiedRenewalDetails(result,product){
+ const matched=matchedVerifiedLegacyPolicies(result,product)
+ if(!matched)return null
+ const policy=matched.length===1?matched[0]:null
+ const safe=(s,max)=>typeof s==='string'&&s.trim().length>0&&s.trim().length<=max&&
+  !/[\r\n\u0000-\u001f]/.test(s)?s.trim():null
+ const date=safe(policy?.fim_vigencia,30)
+ return {
+  found:true,product,count:matched.length,identityType:null,
+  insurer:safe(policy?.seguradora,90),
+  expiry:date&&/^(?:\d{4}-\d{2}-\d{2}|\d{2}\/\d{2}\/\d{4})$/.test(date)?date:null,
+  policyNumber:safe(policy?.numero,60)
+ }
 }
 
 /**
@@ -150,6 +172,8 @@ export function verifiedRenewalSummary(verification,product){
  return {found,product,identityType:verification.verified_profile?.tipo_pessoa||null,
   insurer:typeof single?.seguradora==='string'&&single.seguradora.trim()?single.seguradora.trim():null,
   expiry:typeof single?.fim_vigencia==='string'&&/^(?:\d{4}-\d{2}-\d{2}|\d{2}[/]\d{2}[/]\d{4})$/.test(single.fim_vigencia.trim())?single.fim_vigencia.trim():null,
+  policyNumber:typeof single?.numero==='string'&&single.numero.trim().length<=60?
+   single.numero.trim()||null:null,
   count:check.count}
 }
 
