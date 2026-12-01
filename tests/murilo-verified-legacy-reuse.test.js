@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {respondValidated} from '../api/v1/conversations/respond.js'
 import {findInboundDocument,priorVerificationProof} from '../server/document-identity.js'
 import {legacyVerifiedRenewalDetails,renewalRecheckAuthorized} from '../server/universal-renewal-flow.js'
+import {clearVerifiedRenewal} from '../server/renewal-verified-presence-cache.js'
 
 const inc=text=>({direction:'inbound',author:'contact',type:'texto',text})
 const out=text=>({direction:'outbound',author:'agent',type:'texto',text})
@@ -43,6 +44,7 @@ async function configured(fn){
  process.env.PHOENIX_ONE_INTERNAL_BRIDGE_TOKEN='fixture-only'
  try{await fn()}
  finally{
+  clearVerifiedRenewal({conversationId:request(base).conversation_id,protocolo:request(base).protocolo,product:'auto',document:findInboundDocument(base)})
   globalThis.fetch=fetchBefore
   flags.forEach((key,i)=>saved[i]===undefined?delete process.env[key]:process.env[key]=saved[i])
  }
