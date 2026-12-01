@@ -67,6 +67,33 @@ export function extractVerificationProof(messages,documentType) {
  }
  return null
 }
+/**
+ * Somente reconsulta ao Junior no MESMO protocolo: recupera uma prova que
+ * o cliente respondeu à pergunta documental da Clara. Não é autenticação
+ * local, nem é enviada ao modelo: o Junior precisa retornar "verified"
+ * novamente. Nunca parear prova anterior com um documento novo.
+ */
+export function priorVerificationProof(messages,document){
+ const list=Array.isArray(messages)?messages:[]
+ if(document?.status!=='valid'||!['cpf','cnpj'].includes(document.type))return null
+ for(let i=list.length-1;i>0;i--){
+  const item=list[i]
+  if(item?.direction!=='inbound'||item.author!=='contact'||typeof item.text!=='string')continue
+  const prior=[...list.slice(0,i)].reverse().find(m=>
+   m?.direction==='outbound'&&m.author==='agent'&&typeof m.text==='string')
+  if(!prior)continue
+  const p=prior.text.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+  if(document.type==='cpf'&&!/data de nascimento do titular|sua data de nascimento/.test(p))continue
+  if(document.type==='cnpj'&&!/\bcep\b/.test(p))continue
+  const candidate=extractVerificationProof(list.slice(0,i+1),document.type)
+  if(!candidate)continue
+  const paired=findInboundDocument(list.slice(0,i+1))
+  if(paired.status!=='valid'||paired.number!==document.number)return null
+  return candidate
+ }
+ return null
+}
+
 export function scrubVerificationProof(text){
  return String(text||'')
  .replace(/(?<!\d)(?:19|20)\d{2}[-/.]\d{1,2}[-/.]\d{1,2}(?!\d)/g,'[DATA DE VERIFICACAO]')
