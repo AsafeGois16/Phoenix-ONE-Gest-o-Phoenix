@@ -100,6 +100,25 @@ export function hideIdentifierPlaceholders(reply){
   .replace(/Ap[oó]lice:\s*\[IDENTIFICADOR\]/gi,'Número da apólice não exibido')
 }
 
+/**
+ * A Clara acabou de apresentar um extrato autorizado da carteira; o cliente
+ * iniciou então um NOVO momento comercial no mesmo protocolo. Nesse limite
+ * concreto entre Clara e Murilo, cumprimente/identifique Murilo novamente,
+ * mesmo se o Junior disser "murilo_apresentado" por uma etapa anterior.
+ * Nunca usa o resumo da carteira como prova para consultar ou divulgar dados.
+ * Não altera a regra de uma única apresentação nas respostas seguintes.
+ */
+export function isMuriloAfterPortfolioSwitch(messages){
+ const list=Array.isArray(messages)?messages:[]
+ const last=list.at(-1)
+ if(last?.direction!=='inbound'||last.author!=='contact'||typeof last.text!=='string')return false
+ const previous=[...list.slice(0,-1)].reverse().find(m=>
+  m?.direction==='outbound'&&m.author==='agent'&&typeof m.text==='string')
+ if(!previous||!/^conferi as informacoes autorizadas do seu cadastro\b/.test(plain(previous.text)))return false
+ const request=plain(last.text)
+ return /\b(?:renovar|renovacao|cotar|cotacao|orcamento|contratar|contratacao|quero (?:um |uma )?seguro)\b/.test(request)
+}
+
 export function firstMuriloAppearance(messages,alreadyPresented=false){
  if(alreadyPresented)return false
  const outbound=(Array.isArray(messages)?messages:[]).filter(m=>m?.direction==='outbound'&&m.author==='agent').map(m=>plain(m.text))
