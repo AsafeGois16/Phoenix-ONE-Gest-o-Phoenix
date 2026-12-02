@@ -40,6 +40,11 @@ export function detectSdrQuoteProduct(messages){
  for(const line of history){
   if(/\b(?:quero falar de outro assunto|outro assunto)\b/.test(line)){active=null;continue}
   const matches=Object.entries(names).filter(([,re])=>re.test(line)).map(([k])=>k)
+  // Na conversa de Saúde o cliente frequentemente diz apenas "convênio".
+  // Reconhecer essa categoria somente quando NÃO há outro seguro explícito;
+  // "convênio odontológico/pet" não deve ser confundido com Saúde.
+  if(!matches.length&&/\bconvenios?\b/.test(line)&&
+      !/\b(?:odonto\w*|odontolog\w*|dental|pet|veterinari\w*)\b/.test(line))matches.push('saude')
   if(!matches.includes('auto')&&isAutoInsuranceFromVehicleDescription(line))matches.push('auto')
   // "Plano de saúde para pet" belongs only to Pet, not Health.
   if(matches.includes('pet'))matches.splice(matches.indexOf('saude'),matches.includes('saude')?1:0)
