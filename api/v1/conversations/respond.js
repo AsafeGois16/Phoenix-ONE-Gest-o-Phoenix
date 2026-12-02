@@ -14,7 +14,7 @@ import {incidentContext,incidentFirstSafetyDecision,incidentFollowupDecision,inc
 import {productIncidentContext,productIncidentFirstDecision,productIncidentFollowupDecision,productIncidentVerifiedDecision,enrichProductIncidentHandoff} from '../../../server/incident-product-routing.js'
 import {routeBenefitsToBackoffice} from '../../../server/benefits-handoff-routing.js'
 import {clientDeclaredName,nameIntakeDecision,alignAutoReHandoff,guardCommercialQuoteClosing,directAutoReHumanHandoff,offerReadyAutoReHandoff,resumeQuoteContext} from '../../../server/commercial-intake.js'
-import {enforceHumanHandoffConsent,confirmedOfferHandoff,decideMuriloSwitch,routeConfirmedMuriloQuote} from '../../../server/consent-routing.js'
+import {enforceHumanHandoffConsent,confirmedOfferHandoff,confirmedMuriloAgentSwitch,decideMuriloSwitch,routeConfirmedMuriloQuote} from '../../../server/consent-routing.js'
 import {isSameCarQuote,summarizeVerifiedAutoForQuote,sameCarQuoteReply} from '../../../server/auto-quote-continuity.js'
 import {detectV41QuoteProduct,summarizeV41VerifiedQuote,replyV41VerifiedQuote} from '../../../server/v4-universal-risk.js'
 import {validVerificationRef,verifiedGreeting} from '../../../server/v4-verified-context.js'
@@ -392,6 +392,18 @@ export async function respondValidated(body,res,pin=null){
    agent:'murilo',reply:'A validação do cadastro não está disponível neste momento. Vamos continuar a qualificação da renovação para a equipe Auto/RE.',
    humanHandoff:false,handoff:null
   })
+ }
+ // A confirmação da oferta da Clara PARA O MURILO é troca de agente IA,
+ // não atendimento humano na fila "comercial". A regra usa somente a oferta
+ // imediatamente anterior confirmada no histórico do Junior, nunca uma
+ // oferta futura gerada pelo modelo. Mantém o mesmo protocolo e a triagem.
+ // Em modo Somente Clara, não ativar Murilo.
+ if(!claraOnly){
+  const muriloAccepted=confirmedMuriloAgentSwitch(activeMessages)
+  if(muriloAccepted){
+   console.info('phoenix_murilo_agent_switch',JSON.stringify({reason:'accepted_named_invitation',humanHandoff:false}))
+   return replyToJunior(muriloAccepted)
+  }
  }
  // Aceite de transferência pendente em pergunta ANTERIOR já entregue
  // (não apenas um pedido de transferência proposto pela IA).
