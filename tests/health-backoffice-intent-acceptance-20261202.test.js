@@ -116,3 +116,32 @@ test('API homologação: SIM ao primeiro convite da Clara encerra com handoff Ba
   assert.doesNotMatch(response.data.reply,/posso encaminhar/i)
  }finally{globalThis.fetch=original}
 })
+
+test('Não transformar cotação comercial de Saúde, Odonto ou Vida em Backoffice após aceite SIM',()=>{
+ const scenarios=[
+  'Quero cotar um novo plano de Saúde para minha empresa',
+  'Gostaria de uma cotação de plano Odonto para 4 pessoas',
+  'Quero cotar Seguro de Vida para mim'
+ ]
+ for(const request of scenarios){
+  const history=[inc(request),out('Posso encaminhar sua cotação à equipe de Benefícios?'),inc('Sim')]
+  const payload={agent:'clara',reply:'Vou encaminhar sua cotação à equipe de Benefícios.',
+   humanHandoff:true,handoff:{department:'beneficios',reason:'Nova cotação',summary:'Cotação comercial'}}
+  const routed=routeBenefitsToBackoffice(payload,history)
+  assert.equal(routed.handoff.department,'beneficios',request)
+  assert.match(routed.reply,/Benefícios/,request)
+ }
+})
+test('Um novo pedido operacional depois de cotação anterior mantém Backoffice',()=>{
+ const history=[
+  inc('Quero cotar plano de Saúde'),
+  out('Você gostaria de continuar a cotação?'),
+  inc('Agora preciso de ajuda: meu plano Amil S750 não autoriza um ultrassom'),
+  out('Posso encaminhar à equipe de Benefícios?'),
+  inc('Sim')
+ ]
+ const answer=routeBenefitsToBackoffice({agent:'clara',reply:'Vou encaminhar seu atendimento à equipe de Benefícios.',
+  humanHandoff:true,handoff:{department:'beneficios',reason:'Atendimento',summary:'Dúvida sobre plano'}},history)
+ assert.equal(answer.handoff.department,'backoffice')
+ assert.match(answer.reply,/Backoffice/)
+})
