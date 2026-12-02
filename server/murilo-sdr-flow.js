@@ -52,13 +52,49 @@ export function detectSdrQuoteProduct(messages){
   if(matches.length>1)return null
   if(matches.length===1)active=matches[0]
  }
- if(!active)return null
+ if(!active){
+  // Não reiniciar o atendimento de Auto depois da classe de bônus/uso
+  // particular quando o pedido de renovação já saiu da janela do Junior.
+  return autoInterviewContinuation((Array.isArray(messages)?messages:[]).slice(-20))?'auto':null
+ }
  const corpus=history.join(' ')
  if(active==='saude'&&/\b(?:saude empresarial|plano de saude empresarial|pme de saude)\b/.test(corpus))return 'saude_empresarial'
  if(active==='odonto'&&/\b(?:odonto empresarial|odontologico empresarial)\b/.test(corpus))return 'odonto_empresarial'
  if(active==='vida'&&/\b(?:vida em grupo|seguro de vida empresarial)\b/.test(corpus))return 'vida_grupo'
  return active
 }
+/**
+ * Continuidade da entrevista Auto quando o Junior corta o pedido inicial
+ * nas últimas mensagens. Usa SOMENTE perguntas concretas que o próprio Murilo
+ * enviou (nunca usa CPF, placa ou dados de apólice para autenticar alguém).
+ *
+ * Exige duas perguntas distintas e próprias do questionário Auto; não deduz
+ * um produto de uma única placa/veículo, nem herda perguntas após mudança
+ * explícita de assunto. Anexos continuam no tratamento específico já validado.
+ */
+function autoInterviewContinuation(messages){
+ const last=messages.at(-1)
+ if(!inbound(last)||last.media_received===true)return false
+ const reset=messages.findLastIndex(m=>inbound(m)&&
+  /\b(?:quero falar de outro assunto|outro assunto|nova solicitacao)\b/.test(fold(m.text)))
+ const scoped=messages.slice(reset+1)
+ const autoPrompts=[
+  /\bmarca, modelo e ano do veiculo\b/,
+  /\bo veiculo esta no nome de pessoa fisica \b/,
+  /\bplaca do veiculo\b/,
+  /\bclasse de bonus atual\b/,
+  /\bo veiculo e utilizado para fins particulares, comerciais ou transporte por aplicativo\b/
+ ]
+ const evidence=new Set()
+ for(const msg of scoped){
+  if(!outbound(msg))continue
+  for(let i=0;i<autoPrompts.length;i++){
+   if(autoPrompts[i].test(fold(msg.text)))evidence.add(i)
+  }
+ }
+ return evidence.size>=2
+}
+
 const commercialEvidence=text=>/\b(?:cotacao|cotar|orcamento|contratar|quero (?:um |uma )?(?:seguro|plano)|renovacao|renovar|proposta comercial)\b/.test(fold(text))
 function identityType(messages,product){
  const lines=messages.filter(inbound).map(m=>fold(m.text))
@@ -238,6 +274,11 @@ export function nextMuriloSdrDecision(messages,{maxQuestions=7,documentIntake=fa
   // Tipo de pessoa confirmado no perfil autorizado do Junior: não perguntar
   // novamente PF/CNPJ. O número do documento nunca é uma prova por si só.
   if(verifiedIdentityType&&(/\bpessoa fisica \(cpf\) ou juridica \(cnpj\)/.test(fold(q.text))||/\bpelo cpf ou cnpj\b/.test(fold(q.text))))continue
+  // A pergunta "novo ou renovação" pertence ao INÍCIO da entrevista.
+  // Quando a conversa recente já contém pelo menos duas perguntas Auto
+  // respondidas, não retroceder nessa etapa após o corte do histórico.
+  if(product==='auto'&&autoInterviewContinuation(list)&&
+     /\bseguro novo ou renovacao\b/.test(fold(q.text)))continue
   if(asked.has(q.id)||volunteered(q.text,list)||verifiedRenewalAnswered(q.text,verifiedRenewal))continue
   next=q
   break
