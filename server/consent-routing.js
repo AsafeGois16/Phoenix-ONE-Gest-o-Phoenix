@@ -1,4 +1,4 @@
-import {detectSdrQuoteProduct} from './murilo-sdr-flow.js'
+import {detectSdrQuoteProduct,nextMuriloSdrDecision} from './murilo-sdr-flow.js'
 import {clientDeclaredName} from './commercial-intake.js'
 import {muriloTransferInvitation} from './murilo-transfer-invitation.js'
 import {healthLivesCheck} from './murilo-conversation-quality.js'
@@ -23,6 +23,29 @@ const offerHuman=msg=>/\b(?:posso|deseja|quer|gostaria|poderia|confirma)\b.{0,14
  genericHumanOffer(fold(msg))
 const offerMurilo=msg=>/\b(?:posso|quer|deseja|gostaria|poderia|confirm[ae])\b.{0,140}\b(?:murilo|time comercial|equipe comercial)\b/i.test(fold(msg))
 const wantHuman=text=>/\b(?:quero|preciso|pode|solicito|me encaminhe|me transfira|encaminhe|transfira|chame)\b.{0,80}\b(?:atendente|humano|pessoa do atendimento|consultor|especialista|equipe|setor|departamento|backoffice|financeiro|transferir|encaminhar)\b/i.test(fold(text))
+/**
+ * Aceite da passagem Clara -> Murilo: troca de AGENTE, não transferência
+ * humana e não abertura de lead pela resposta da API. O Gestão Phoenix
+ * continua livre para registrar novas cotações conforme suas próprias regras.
+ *
+ * Requer convite imediatamente anterior, entregue pelo agente, que nomeie
+ * Murilo explicitamente e aceite afirmativo do cliente. Não converte um
+ * "sim" genérico nem atropela a verificação especial de carteira Auto.
+ */
+export function confirmedMuriloAgentSwitch(messages){
+ const list=Array.isArray(messages)?messages:[]
+ const last=list.at(-1),prior=list.at(-2)
+ if(last?.direction!=='inbound'||last?.author!=='contact'||
+    prior?.direction!=='outbound'||prior?.author!=='agent')return null
+ if(!yes.test(fold(last.text))||!offerMurilo(prior.text)||
+    isAutoPortfolioOffer(prior.text))return null
+ // Somente perguntas existentes no banco SDR homologado: sem pedir
+ // autenticação, abrir lead ou acionar filas humanas nesta etapa.
+ const sdr=nextMuriloSdrDecision(list)
+ if(!sdr)return null
+ return {...sdr,agent:'murilo',humanHandoff:false,handoff:null}
+}
+
 export function isHumanHandoffConfirmed(messages){
  const last=lastText(messages),previous=recentOutbound(messages)
  if(wantHuman(last))return true
