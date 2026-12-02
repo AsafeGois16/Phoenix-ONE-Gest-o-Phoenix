@@ -7,7 +7,7 @@
  * não transformar uma cotação em atendimento operacional.
  */
 const fold=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim()
-const quote=t=>/\b(?:cotacao|cotar|orcamento|simulacao|simular|comparar planos|contratar|contratacao|novo seguro|novo plano|quanto custa|qual preco|preco de|precos de|valores para contratar|comprar plano|quero uma proposta)\b/.test(t)
+const quote=t=>/\b(?:cotacao|cotar|orcamento|simulacao|simular|comparar planos|contratar|contratacao|novo seguro|novo plano|quanto custa|qual (?:e o )?preco|preco (?:de|do|da)|precos (?:de|do|da)|valor (?:de|do|da) plano|valores para contratar|comprar plano|quero uma proposta)\b/.test(t)
 const finance=t=>/\b(?:boleto|fatura|segunda via|parcelas?|vencimento|pagamento|mensalidade|cobranca)\b/.test(t)
 const health=t=>/\b(?:saude|plano medico|plano hospitalar|convenio medico|assistencia medica|amil|unimed|hapvida|notredame|notre dame|intermedica|bradesco saude|sulamerica|sul america|porto saude|medsenior|med senior|prevent senior|alice|care plus|omint)\b/.test(t)
 const dental=t=>/\b(?:odonto|odontologia|odontologico|odontologica|plano dental|convenio odontologico|dentista|porto odonto|metlife odonto)\b/.test(t)
