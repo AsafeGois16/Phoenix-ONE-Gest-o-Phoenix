@@ -13,8 +13,14 @@ const recentOutbound=messages=>(Array.isArray(messages)?messages:[]).slice(0,-1)
 const lastText=messages=>String(Array.isArray(messages)?messages.at(-1)?.text||'':'')
 const yes=/^(?:sim|s|sim[,. ]+pode|sim[,. ]+por favor|claro|claro que sim|pode|pode sim|pode encaminhar|pode transferir|por favor|quero|quero sim|ok|okay|tudo bem|beleza|confirmo|autorizo|pode ser|ta bom|tá bom|com certeza)[.! ]*$/i
 const no=/^(?:nao|não|nao obrigado|não obrigada|nao quero|não quero|prefiro nao|prefiro não|agora nao|agora não)[.! ]*$/i
+// Convite entregue no WhatsApp pode usar "Posso fazer esse encaminhamento
+// para você?" após mencionar a equipe. Não aceitar um "sim" genérico:
+// a oferta imediatamente anterior precisa ter destinatário humano EXPLÍCITO.
+const genericHumanOffer=t=>/\b(?:posso|podemos)\s+(?:fazer|realizar|seguir com)\s+(?:esse|este|o)\s+encaminhamento(?:\s+para\s+voce)?\s*\??/.test(t)&&
+ /\b(?:(?:equipe|setor|departamento)\s+(?:de|do|da)\s+(?:beneficios|backoffice|auto\/re|financeiro|comercial|patrimonio)|backoffice)\b/.test(t)
 const offerHuman=msg=>/\b(?:posso|deseja|quer|gostaria|poderia|confirma)\b.{0,140}\b(?:encaminhar|direcionar|transferir|passar|falar com|contato com)\b.{0,120}\b(?:equipe|atendimento|setor|departamento|especialista|colaborador|consultor|humano|backoffice)\b/i.test(fold(msg)) ||
- /\b(?:posso|deseja|quer|gostaria|poderia|confirma)\b.{0,90}\b(?:encaminhar|transferir)\b/i.test(fold(msg))
+ /\b(?:posso|deseja|quer|gostaria|poderia|confirma)\b.{0,90}\b(?:encaminhar|transferir)\b/i.test(fold(msg))||
+ genericHumanOffer(fold(msg))
 const offerMurilo=msg=>/\b(?:posso|quer|deseja|gostaria|poderia|confirm[ae])\b.{0,140}\b(?:murilo|time comercial|equipe comercial)\b/i.test(fold(msg))
 const wantHuman=text=>/\b(?:quero|preciso|pode|solicito|me encaminhe|me transfira|encaminhe|transfira|chame)\b.{0,80}\b(?:atendente|humano|pessoa do atendimento|consultor|especialista|equipe|setor|departamento|backoffice|financeiro|transferir|encaminhar)\b/i.test(fold(text))
 export function isHumanHandoffConfirmed(messages){
