@@ -11,7 +11,11 @@ const isCommercial=t=>/\b(?:cotacao|cotar|orcamento|simulacao|simular|quanto cus
 function relatedToBenefits(messages){
  const list=(Array.isArray(messages)?messages:[]).filter(m=>m?.direction==='inbound'&&m.author==='contact')
  const t=list.slice(-10).map(m=>m.text||'').join(' ')
- if(isCommercial(list.at(-1)?.text||''))return false
+ // "Sim" após uma oferta comercial não pode converter a cotação em serviço
+ // só porque o texto anterior menciona "plano de saúde" ou "seguro de vida".
+ const acknowledgement=t=>/^(?:sim(?:,? pode)?|claro|pode|pode sim|confirmo|autorizo|ok|tudo bem|nao|não)[.! ,]*$/.test(fold(t))
+ const latestIntent=list.slice().reverse().find(m=>!acknowledgement(m.text))
+ if(isCommercial(latestIntent?.text||''))return false
  // Contrato existente identificado pela operadora + pedido de exame,
  // clínica, agendamento ou dificuldade: serviço pertence ao Backoffice.
  // Exemplo real: "Possuo o Plano Amil S750 e estou tentando fazer um ultrassom".
