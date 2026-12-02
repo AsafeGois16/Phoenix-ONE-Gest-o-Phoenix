@@ -121,7 +121,9 @@ test('Não transformar cotação comercial de Saúde, Odonto ou Vida em Backoffi
  const scenarios=[
   'Quero cotar um novo plano de Saúde para minha empresa',
   'Gostaria de uma cotação de plano Odonto para 4 pessoas',
-  'Quero cotar Seguro de Vida para mim'
+  'Quero cotar Seguro de Vida para mim',
+  'Qual o preço do plano de Saúde com exames?',
+  'Preciso comparar planos de Saúde para minha família'
  ]
  for(const request of scenarios){
   const history=[inc(request),out('Posso encaminhar sua cotação à equipe de Benefícios?'),inc('Sim')]
