@@ -274,6 +274,11 @@ export function nextMuriloSdrDecision(messages,{maxQuestions=7,documentIntake=fa
   // Tipo de pessoa confirmado no perfil autorizado do Junior: não perguntar
   // novamente PF/CNPJ. O número do documento nunca é uma prova por si só.
   if(verifiedIdentityType&&(/\bpessoa fisica \(cpf\) ou juridica \(cnpj\)/.test(fold(q.text))||/\bpelo cpf ou cnpj\b/.test(fold(q.text))))continue
+  // A pergunta "novo ou renovação" pertence ao INÍCIO da entrevista.
+  // Quando a conversa recente já contém pelo menos duas perguntas Auto
+  // respondidas, não retroceder nessa etapa após o corte do histórico.
+  if(product==='auto'&&autoInterviewContinuation(list)&&
+     /\bseguro novo ou renovacao\b/.test(fold(q.text)))continue
   if(asked.has(q.id)||volunteered(q.text,list)||verifiedRenewalAnswered(q.text,verifiedRenewal))continue
   next=q
   break
