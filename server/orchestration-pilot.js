@@ -7,11 +7,27 @@ export async function resolvePilotMode(body,env,bridge,observed={}){
  if(body.mode==='desligado'||body.messages?.at(-1)?.direction!=='inbound'||body.messages?.at(-1)?.author!=='contact'||!body.messages.at(-1)?.text?.trim())return null
  if(!validJuniorProtocol(body.protocolo))throw Error('invalid_protocol')
  const params={conversationId:body.conversation_id,protocolo:body.protocolo,observedClara:observed.clara===true,observedMurilo:observed.murilo===true}
+ // A consulta à Bridge é obrigatória para verificar o proprietário do
+ // protocolo. Nunca usar o modo anterior, cache ou fallback em caso de erro.
+ // Aumentar só a tolerância a inicialização fria/latência transitória.
+ // Limite total máximo de espera pela Bridge: 10 segundos.
+ const timeouts=[4000,6000]
  let row
- for(let attempt=0;attempt<2;attempt++){
-  try{row=await bridge('orchestration_pilot_pin',params,AbortSignal.timeout(attempt===0?2800:3500));break}
-  catch(e){
-   if(attempt===1||!['timeout','transport','bridge_unavailable'].includes(orchestrationErrorCode(e)))throw e
+ for(let attempt=0;attempt<timeouts.length;attempt++){
+  const started=performance.now()
+  try{
+   row=await bridge('orchestration_pilot_pin',params,AbortSignal.timeout(timeouts[attempt]))
+   console.info('phoenix_orchestration_pin_attempt',JSON.stringify({
+    attempt:attempt+1,result:'ok',durationMs:Math.round(performance.now()-started)
+   }))
+   break
+  }catch(e){
+   const reason=orchestrationErrorCode(e)
+   console.warn('phoenix_orchestration_pin_attempt',JSON.stringify({
+    attempt:attempt+1,result:'error',reason,
+    durationMs:Math.round(performance.now()-started)
+   }))
+   if(attempt===timeouts.length-1||!['timeout','transport','bridge_unavailable'].includes(reason))throw e
   }
  }
  if(row?.blocked===true)throw Error('protocol_not_with_agent')
