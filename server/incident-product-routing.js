@@ -1,5 +1,6 @@
 import {isAdministrativeMovementRequest} from './backoffice-routing.js'
 import {isHealthNetworkPreference} from './health-network-preference.js'
+import {existingBenefitsServiceProduct} from './benefits-service-intent.js'
 
 /**
  * Triagem por produto em sinistros e assistências. Contrato Junior v1.2:
@@ -109,6 +110,10 @@ function classifyBenefitsService(text){
  if(/\b(?:cotacao|cotar|orcamento|simulacao|simular|proposta comercial|contratar um novo plano|quanto custa)\b/.test(t))return null
  if(/\b(?:boleto|fatura|segunda via|parcela|nota fiscal|vencimento|pagamento)\b/.test(t)&&
     !/\b(?:negativa|problema com atendimento|autorizacao)\b/.test(t))return null
+ // Plano já contratado com exame/procedimento ou dificuldade não é cotação.
+ // A classificação indica o setor, jamais confirma cobertura ou titularidade.
+ const existing=existingBenefitsServiceProduct(text)
+ if(existing)return existing
  const issue=/\b(?:problema|dificuldade|negativa|negou|negado|recusad[oa]|nao consigo|nao foi autorizado|autorizacao|carencia|rede credenciada|atendimento|consulta|exame|cirurgia|tratamento|terapia|internacao|reembolso|sinistro|acionamento|acionar|falecimento|faleceu|morreu|obito|indenizacao|assistencia funeral|resgate|portabilidade|beneficio negado|sem cobertura)\b/.test(t)
  if(!issue)return null
  if(/\b(?:plano de saude|seguro saude|plano medico|plano hospitalar|assistencia medica|hapvida|bradesco saude)\b/.test(t)&&
