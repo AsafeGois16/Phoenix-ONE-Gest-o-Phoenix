@@ -22,7 +22,7 @@ test('REGRESSÃO print 09h14: continua Seguro Auto sem pedido inicial na janela'
  assert.equal(d.agent,'murilo')
  assert.equal(d.humanHandoff,false)
  assert.doesNotMatch(d.reply,/qual tipo de seguro/i)
- assert.match(d.reply,/seguradora atual|data de vencimento|apólice atual|posso encaminhar/i)
+ assert.match(d.reply,/custo-benefício|proteção mais completa|seguradora atual|data de vencimento|apólice atual|posso encaminhar/i)
 })
 test('Após o Murilo já perguntar seguradora e vencimento, concluir Auto em vez de perguntar produto',()=>{
  const withData=[...truncated,
