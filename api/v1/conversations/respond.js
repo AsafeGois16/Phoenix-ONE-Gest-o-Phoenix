@@ -421,11 +421,42 @@ export async function respondValidated(body,res,pin=null){
    if(document.status==='invalid'||document.status==='multiple')return respond({agent:'clara',
      reply:document.status==='multiple'?'Para sua segurança, informe apenas um CPF ou CNPJ do titular do plano.':'O documento informado não passou na validação de formato. Pode conferir e enviar novamente o CPF ou CNPJ do titular?',
      humanHandoff:false,handoff:null})
-   const proof=extractVerificationProof(activeMessages,document.type)
-   let verification
+   // Uma prova já aceita pode sair da última mensagem. Reutilizar somente
+   // a prova vinculada ao MESMO documento no protocolo atual e pedir à
+   // gestão uma NOVA validação, sem afirmar identidade pelo histórico.
+   const proof=extractVerificationProof(activeMessages,document.type)||
+    priorVerificationProof(activeMessages,document)
+   const trustedMovementRef=validVerificationRef(body.verification_ref)?body.verification_ref:null
+   let verification,adapter='legacy'
    try{
      verification=await juniorIdentityContext(body.conversation_id,body.protocolo,document,proof,AbortSignal.timeout(13000))
+     // O painel do Junior pode ter validado o cliente, mas o legado
+     // devolvido a este fluxo pode não disponibilizar a mesma confirmação.
+     // Se existir referência assinada e vinculada ao protocolo, confirmar
+     // novamente pelo V4; não transpor um status UI para autorização de API.
+     if(verification.status!=='verified'&&trustedMovementRef&&
+        process.env.PHOENIX_ONE_V4_VERIFIED_CONTEXT==='true'&&
+        !['verification_failed','too_many_attempts','invalid_document','protocol_not_open'].includes(verification.status)){
+       verification=await juniorIdentityContext(body.conversation_id,body.protocolo,document,null,
+        AbortSignal.timeout(7000),{v4:true,verificationRef:trustedMovementRef,purpose:'service'})
+       adapter='v4'
+     }
    }catch{verification={status:'unavailable'}}
+   console.info('phoenix_movement_identity_lookup',JSON.stringify({
+    status:verification.status,adapter,product:backoffice.product||'unspecified',
+    proofPresent:Boolean(proof),verified:verification.status==='verified',
+    contractListAvailable:verification.status==='verified'&&
+     (adapter==='legacy'||verification.field_scopes?.includes('policies.read')===true)
+   }))
+   if(verification.status==='verified'&&adapter==='v4'&&
+      !verification.field_scopes?.includes('policies.read')){
+     return respond({agent:'clara',
+      reply:'Sua identidade foi confirmada, mas a consulta não liberou a lista de planos necessária para esta movimentação. Vou direcionar seu pedido ao Backoffice para conferir o contrato, sem realizar nenhuma alteração.',
+      humanHandoff:true,handoff:{
+       department:'backoffice',reason:'Identidade confirmada; consulta de contratos sem permissão',
+       summary:'Solicitação de '+backoffice.type+' de '+(backoffice.relation||'beneficiário')+' em '+(backoffice.product||'seguro não especificado')+'. Identidade confirmada pela gestão, mas sem permissão de lista contratual nesta consulta. Backoffice deve validar o contrato antes de agir. Nenhuma movimentação executada.'
+      }})
+   }
    if(verification.status==='verification_required'&&['birth_date','cep'].includes(verification.method)&&
      (verification.attemptsLeft===null||verification.attemptsLeft>0)){
      const question=verification.method==='birth_date'?
@@ -435,13 +466,17 @@ export async function respondValidated(body,res,pin=null){
        humanHandoff:false,handoff:null})
    }
    if(verification.status!=='verified'){
-     // Nunca listar ou selecionar apólices sem uma resposta verified vinculada ao
-     // protocolo e ao documento; a pessoa do Backoffice fará a validação manual.
+     // Se o painel já marcou identidade como confirmada, não a negar.
+     // Mas também não a aceitar como autorização contratual sem VERIFIED
+     // confirmado pela Bridge neste protocolo. Nunca listar apólices.
+     const blocked=['verification_failed','too_many_attempts','invalid_document'].includes(verification.status)
      return respond({agent:'clara',
-       reply:'Não consegui concluir a validação de identidade pelo sistema neste momento. Vou direcionar seu atendimento ao Backoffice para conferência manual, sem exibir planos ou realizar a movimentação.',
+       reply:blocked?
+        'Não consegui confirmar a autorização desta consulta com segurança. Vou encaminhar seu pedido ao Backoffice para conferência, sem exibir contratos nem realizar a exclusão.':
+        'A consulta necessária para localizar o plano não retornou uma confirmação suficiente para prosseguir. Vou encaminhar ao Backoffice para conferir o cadastro e o contrato, sem realizar nenhuma alteração.',
        humanHandoff:true,handoff:{
          department:'backoffice',reason:'Validação de identidade para movimentação não concluída',
-         summary:'Solicitação de '+backoffice.type+' de '+(backoffice.relation||'beneficiário')+' em '+(backoffice.product||'seguro não especificado')+'. Validação digital não concluída. Conferir titularidade e contratos antes de selecionar plano ou realizar qualquer movimentação.'
+         summary:'Solicitação de '+backoffice.type+' de '+(backoffice.relation||'beneficiário')+' em '+(backoffice.product||'seguro não especificado')+'. Consulta de identidade/contrato sem autorização VERIFIED utilizável no protocolo (motivo: '+verification.status+'). Conferir titularidade e contratos na gestão antes de qualquer movimentação.'
        }})
    }
    // Se o cliente confirmou uma oferta DEPOIS da seleção do plano, reconstituir
