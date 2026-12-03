@@ -402,16 +402,9 @@ export async function respondValidated(body,res,pin=null){
  const activeAdministrativeIntake=assessBackofficeIntake(activeMessages)
  const confirmedAdministrativeHandoff=Boolean(confirmed?.handoff?.department==='backoffice'&&activeAdministrativeIntake)
  if(confirmed&&!confirmedAdministrativeHandoff)return replyToJunior(enrichProductIncidentHandoff(enrichConfirmedIncidentHandoff(confirmed,activeMessages),activeMessages))
- const productHelp=productIncidentFollowupDecision(activeMessages)
- if(productHelp)return replyToJunior(productHelp)
- const incidentHelp=productIncidentContext(activeMessages)?null:incidentFollowupDecision(activeMessages)
- if(incidentHelp)return replyToJunior(incidentHelp)
- const switchDecision=decideMuriloSwitch(body.messages,agent)
- if(switchDecision)return replyToJunior(switchDecision)
- // Em cotação Auto/RE já qualificada, pedir aceite de passagem antes de abrir
- // opções de franquia, prometer cotação por aqui ou prolongar sem finalidade.
- const readyQuote=offerReadyAutoReHandoff(body.messages,agent)
- if(readyQuote)return replyToJunior(readyQuote)
+ // Para movimentação de beneficiários, a confirmação de identidade e a
+ // escolha do contrato têm prioridade sobre follow-ups genéricos de serviço.
+ // Isso impede que a resposta à prova documental recaia em personal_lookup.
  if(isStandaloneNewRequest(last.text)){
    return replyToJunior({agent:'clara',reply:'Claro! 💙 Como posso ajudar com a sua nova solicitação?',humanHandoff:false,handoff:null})
  }
@@ -471,6 +464,16 @@ export async function respondValidated(body,res,pin=null){
    console.info('phoenix_backoffice_intake',JSON.stringify({category:backoffice.type,stage:backoffice.stage||'status_handoff',handoff:shouldTransfer}))
    return replyToJunior({agent:'clara',reply:backoffice.reply,humanHandoff:shouldTransfer,handoff:shouldTransfer?{department:backoffice.department,reason:backoffice.reason,summary:backoffice.summary}:null})
  }
+ const productHelp=productIncidentFollowupDecision(activeMessages)
+ if(productHelp)return replyToJunior(productHelp)
+ const incidentHelp=productIncidentContext(activeMessages)?null:incidentFollowupDecision(activeMessages)
+ if(incidentHelp)return replyToJunior(incidentHelp)
+ const switchDecision=decideMuriloSwitch(body.messages,agent)
+ if(switchDecision)return replyToJunior(switchDecision)
+ // Em cotação Auto/RE já qualificada, pedir aceite de passagem antes de abrir
+ // opções de franquia, prometer cotação por aqui ou prolongar sem finalidade.
+ const readyQuote=offerReadyAutoReHandoff(body.messages,agent)
+ if(readyQuote)return replyToJunior(readyQuote)
  // Murilo: não depender de uma nova consulta à Bridge a CADA resposta.
  // Somente flags efêmeras (sem números, seguradora, vigência ou prêmio) de
  // uma verificação 'verified' da Bridge, vinculadas ao protocolo e documento,
