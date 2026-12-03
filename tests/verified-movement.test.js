@@ -54,7 +54,7 @@ test('se não há Saúde entre as apólices verificadas não inventa opções',(
  assert.equal(noHealth.humanHandoff,true)
  assert.equal(noHealth.handoff.department,'backoffice')
  assert.doesNotMatch(noHealth.reply,/Porto|Bradesco/)
- assert.match(noHealth.reply,/não consegui identificar um plano de Saúde/)
+ assert.match(noHealth.reply,/identidade foi confirmada.*não localizei um plano de Saúde/)
 })
 test('quando falta produto ou relação, pede confirmação depois da verificação',()=>{
  assert.match(verifiedMovementDecision({...movement,product:null},policies,[received('oi')]).reply,/Saúde, Odonto ou Vida/)
