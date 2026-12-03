@@ -2,6 +2,7 @@ import {createClient} from '@supabase/supabase-js'
 import {ensureMuriloIntro} from '../server/conversation-policy.js'
 import {labCoachingInstructions} from '../server/lab-conversation-coaching.js'
 import {guardClaraLabAnswer} from '../server/clara-rag-lab-guard.js'
+import {customerFacingManagementText} from '../server/customer-facing-terminology.js'
 import {claraLabInstructions} from '../server/clara-lab-instructions.js'
 const URL=process.env.VITE_SUPABASE_URL, KEY=process.env.VITE_SUPABASE_PUBLISHABLE_KEY, ORIGIN='https://phoenix-one-ai.vercel.app'
 function outputText(payload){
@@ -66,6 +67,6 @@ export default async function handler(req,res){
   const labHistory=messages.map(m=>({direction:m.role==='assistant'?'outbound':'inbound',author:m.role==='assistant'?'agent':'contact',text:m.content}))
   const answer=agent==='murilo'&&!priorAgentAnswer?ensureMuriloIntro(text,labHistory,messages.at(-1).content):text
   const protectedAnswer=guardClaraLabAnswer({agent,messages,answer})
-  return res.status(200).json({agent,answer:protectedAnswer.answer,labGuard:{applied:protectedAnswer.applied,reasons:protectedAnswer.reason||[]},promptVersion:active.version,sources:matches,mode:agent==='grazy_copy'?'authenticated_editorial_lab':'authenticated_rag_text',vectorIndexed:false,management:'not_connected'})
+  return res.status(200).json({agent,answer:customerFacingManagementText(protectedAnswer.answer),labGuard:{applied:protectedAnswer.applied,reasons:protectedAnswer.reason||[]},promptVersion:active.version,sources:matches,mode:agent==='grazy_copy'?'authenticated_editorial_lab':'authenticated_rag_text',vectorIndexed:false,management:'not_connected'})
  }catch(e){console.error('one-answer',e.status||e.name);return res.status(e.status===401?401:502).json({error:e.status===401?'unauthorized':e.name==='AbortError'?'model_timeout':'answer_unavailable'})}
 }

@@ -122,7 +122,7 @@ test('Clara RAG: server endpoint and UI disclose the guard without ever returnin
  const ui=source('src/Operations.jsx')
  assert.ok(api.includes("import {guardClaraLabAnswer}"))
  assert.ok(api.includes("guardClaraLabAnswer({agent,messages,answer})"))
- assert.ok(api.includes("answer:protectedAnswer.answer"))
+ assert.ok(api.includes("answer:customerFacingManagementText(protectedAnswer.answer)"))
  assert.ok(api.includes("labGuard:{applied:protectedAnswer.applied"))
  assert.ok(ui.includes('labGuardApplied:res.labGuard?.applied===true'))
  assert.ok(ui.includes('labGuardFeedback(m.labGuardReasons)'))
