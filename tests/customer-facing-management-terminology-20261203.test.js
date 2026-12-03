@@ -46,17 +46,19 @@ test('API oficial: confirmação de renovação não expõe nome interno nem alt
  globalThis.fetch=async()=>{throw Error('Consulta externa não autorizada antes de receber o documento')}
  try{
   const messages=[
-   inc('Quero renovar meu Seguro Auto'),
-   out('Olá! Sou a Clara, concierge de atendimento da Phoenix Insurance. Como posso te chamar?'),
-   inc('Ana Teste'),
-   out('Para facilitar sua renovação de Seguro Auto e evitar perguntas repetidas, posso confirmar sua identidade e consultar se há um seguro da categoria cadastrado na Phoenix?'),
-   inc('Sim')
+   inc('Quero renovar meu seguro de vida.'),
+   out('Olá! Sou a Clara, concierge da Phoenix Insurance. Como posso te chamar?'),
+   inc('Mariana Silva')
   ]
   const body={conversation_id:'11111111-1111-4111-8111-111111111999',
-   protocolo:'20990101-9998',mode:'sugestao',agent_hint:'clara',
+   protocolo:'20990101-9998',mode:'sugestao',agent_hint:'murilo',
    contact:{kind:'lead'},messages}
+  const first=reply()
+  await respondValidated(body,first,pin)
+  assert.equal(first.statusCode,200)
+  assert.match(first.data.reply,/posso confirmar sua identidade e consultar/i)
   const res=reply()
-  await respondValidated(body,res,pin)
+  await respondValidated({...body,messages:[...messages,out(first.data.reply),inc('Sim')]},res,pin)
   assert.equal(res.statusCode,200)
   assert.equal(res.data.agent,'clara')
   assert.equal(res.data.humanHandoff,false)
