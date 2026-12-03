@@ -10,7 +10,7 @@ const cases=[
  ['O Junior poderá solicitar uma confirmação adicional.','O sistema de gestão poderá solicitar uma confirmação adicional.'],
  ['O Júnior poderá pedir confirmação.','O sistema de gestão poderá pedir confirmação.'],
  ['O sistema do Junior confirmou a identidade.','O sistema de gestão confirmou a identidade.'],
- ['Conferi na gestão do Júnior e não encontrei o plano.','Conferi na sistema de gestão e não encontrei o plano.'],
+ ['Conferi na gestão do Júnior e não encontrei o plano.','Conferi no sistema de gestão e não encontrei o plano.'],
  ['Sistema de Gestão Phoenix (Junior) respondeu corretamente.','Sistema de Gestão Phoenix respondeu corretamente.'],
  ['Encaminhado pelo JUNIOR ao departamento correto.','Encaminhado pelo sistema de gestão ao departamento correto.'],
  ['Não foi possível localizar o seguro no Junior.','Não foi possível localizar o seguro no sistema de gestão.']
