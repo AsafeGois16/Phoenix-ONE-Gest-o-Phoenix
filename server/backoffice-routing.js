@@ -42,7 +42,7 @@ const movementKind=text=>{
   /\b(?:plano|saude|odonto|odontologic[ao]|cadastro|apolice)\b/.test(t)
  // "Quero incluir minha esposa NA COTAÇÃO" é cadastro de proposta,
  // não inclusão operacional em apólice vigente.
- const enrollingInQuote=/\b(?:incluir|inclusao|adicionar|cadastrar)\b.{0,100}\b(?:na cotacao|no orcamento|na proposta|na simulacao|para cotar)\b/.test(t)
+ const enrollingInQuote=/\b(?:incluir|inclusao|adicionar|cadastrar)\b.{0,140}\b(?:na (?:nova )?cotacao|no orcamento|na proposta|na simulacao|para cotar)\b/.test(t)
  if(isQuote&&isQuoteScope&&(!beneficiaryChange||enrollingInQuote))return null
  // "Cancelar o PLANO" não é "excluir a dependente". Somente classificar
  // cancelar/tirar como exclusão quando houver dependente + plano existente.
