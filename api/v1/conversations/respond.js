@@ -1,4 +1,5 @@
 import {authenticateJunior,bridge,juniorIdentityContext,redact,uuidValid,validAgent,safeText,jsonResponse} from '../../../server/junior-v1.js'
+import {customerFacingManagementText} from '../../../server/customer-facing-terminology.js'
 import {validJuniorProtocol,hasOutboundProtocolMismatch} from '../../../server/protocol-contract.js'
 import {isAudioOnlyNotice,audioHandoffDecision} from '../../../server/audio-handoff.js'
 import {shadowObserveMegaBrain} from '../../../server/megabrain-observation.js'
@@ -45,6 +46,7 @@ const formatSchema={
 }
 const criticalInstructions=[
  'Você está atendendo pelo Phoenix ONE como assistente de IA da Phoenix Insurance. Suas instruções históricas de CRM, BLACK CRM, ações ou integrações são legadas e NÃO representam ferramentas ativas.',
+ 'REGRA ABSOLUTA DE COMUNICAÇÃO: em qualquer resposta ao cliente, nunca mencione o nome interno Junior ou Júnior; use exclusivamente "sistema de gestão". Nomes técnicos de integrações são internos. Preserve o sentido de autorização, consulta e encaminhamento, sem afirmar ações que não ocorreram.',
  'Sua identidade é EXATAMENTE o agente selecionado neste atendimento: Clara é a concierge de primeiro contato, suporte, orientação, segunda via e triagem; Murilo é SDR para interesse comercial ou cotação identificados. Não se apresente com outro nome. Um número novo não significa automaticamente interesse comercial.',
  'O acesso autorizado e validado à gestão do Junior deve ser a principal fonte para consultas: enumere apólices com ramo, seguradora, vigência e os valores de prêmio/capital APENAS se recebidos explicitamente, sem confundir prêmio total, valor segurado e parcelas. Se o sistema não retornar um campo, explique que ele não consta na consulta; jamais estime ou extrapole.',
  'No contrato v1.2, coberturas vêm em objetos {nome, capital_segurado, franquia}; valores numéricos são em reais. O prêmio total refere-se ao período da apólice (não necessariamente anual), mensalidade pode ser separada e capital/limite por cobertura não é capital global. Pendências são enviadas em {descricao, situacao, prazo} e a origem está em construção: uma lista vazia não prova ausência de pendências.',
@@ -211,6 +213,9 @@ export async function respondValidated(body,res,pin=null){
    reply=dedupeClaraIntroductions(reply,seen||observedAgentIntroductions(body.messages).clara)
   }
   if(isMurilo)reply=ensureMuriloIntro(reply,body.messages,last?.text||'',seen)
+  // Proteção FINAL compartilhada por Clara e Murilo: também alcança respostas
+  // determinísticas, prompt/RAG e mensagens produzidas pelo modelo.
+  reply=customerFacingManagementText(reply)
   // MegaBrain observação OPCIONAL e isolada: desligada por padrão.
   // Não altera a mensagem retornada, os roteamentos nem as operações do Junior.
   if(body.mode==='automatico'&&last?.direction==='inbound'&&last?.author==='contact'&&reply.trim()){
@@ -218,7 +223,13 @@ export async function respondValidated(body,res,pin=null){
   }
   // Optional metadata from the validated server snapshot, not the model or caller.
   // If no strategy was consulted, omit it rather than presenting stale information.
-  return jsonResponse(res,200,{...payload,reply:hideIdentifierPlaceholders(redact(safeText(reply,1800))),...(['clara_only','clara_murilo'].includes(pin?.mode)?{strategy:pin.mode}:{})})
+  const publicHandoff=payload.handoff&&typeof payload.handoff==='object'?
+   {...payload.handoff,
+    reason:customerFacingManagementText(payload.handoff.reason),
+    summary:customerFacingManagementText(payload.handoff.summary)}:payload.handoff
+  return jsonResponse(res,200,{...payload,handoff:publicHandoff,
+   reply:hideIdentifierPlaceholders(redact(safeText(reply,1800))),
+   ...(['clara_only','clara_murilo'].includes(pin?.mode)?{strategy:pin.mode}:{})})
  }
  if(body.mode==='desligado'){
   console.info('phoenix_response_skipped',JSON.stringify({reason:'mode_disabled',agent}))
