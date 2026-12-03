@@ -390,7 +390,8 @@ test('sem confirmação da gestão oferece validação manual sem transferir aut
  assert.equal(res.body.humanHandoff,false)
  assert.equal(res.body.handoff,null)
  assert.match(res.body.reply,/Posso encaminhar.*Backoffice/)
- assert.match(res.body.reply,/não consegui concluir a validação/i)
+ assert.match(res.body.reply,/não consegui concluir a consulta/i)
+ assert.doesNotMatch(res.body.reply,/identidade foi confirmada/i)
  assert.doesNotMatch(JSON.stringify(res.body),/11144477735|111\.444\.777-35/)
 }))
 test('Clara pede autorização para encaminhar andamento de movimentação',()=>withMock(async()=>{

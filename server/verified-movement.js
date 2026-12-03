@@ -64,10 +64,10 @@ export function verifiedMovementDecision(intake,policies,messages){
  const choices=categoryPolicies(policies,category)
  if(!relation)return base('Identidade confirmada. Para seguir com a '+routeName(type)+', a movimentação envolve titular ou dependente?')
  if(!choices.length){
-  return base('Concluí a etapa de verificação, mas não consegui identificar um plano de '+category+' para seleção nesta consulta. Vou direcionar sua solicitação ao Backoffice para conferência, sem realizar nenhuma movimentação.',true,{
+  return base('Sua identidade foi confirmada pelo sistema, mas não localizei um plano de '+category+' na consulta autorizada. Vou direcionar sua solicitação ao Backoffice para conferir o contrato, sem realizar nenhuma movimentação.',true,{
    department:'backoffice',
    reason:'Conferir plano de '+category+' não identificado na consulta',
-   summary:'Cliente solicita '+routeName(type)+' no seguro '+category+'. Identidade verificada via gestão do Junior; nenhuma apólice da categoria foi identificada na consulta autorizada. Backoffice deve localizar o contrato e concluir a triagem antes de qualquer ação.'
+   summary:'Cliente solicita '+routeName(type)+' no seguro '+category+'. Identidade verificada via gestão do Junior; a consulta autorizada não apresentou apólice da categoria. Backoffice deve conferir se há contrato em outra origem antes de qualquer movimentação.'
   })
  }
  const labels=choices.map(policy=>policyLabel(policy,category))

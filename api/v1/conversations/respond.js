@@ -402,16 +402,9 @@ export async function respondValidated(body,res,pin=null){
  const activeAdministrativeIntake=assessBackofficeIntake(activeMessages)
  const confirmedAdministrativeHandoff=Boolean(confirmed?.handoff?.department==='backoffice'&&activeAdministrativeIntake)
  if(confirmed&&!confirmedAdministrativeHandoff)return replyToJunior(enrichProductIncidentHandoff(enrichConfirmedIncidentHandoff(confirmed,activeMessages),activeMessages))
- const productHelp=productIncidentFollowupDecision(activeMessages)
- if(productHelp)return replyToJunior(productHelp)
- const incidentHelp=productIncidentContext(activeMessages)?null:incidentFollowupDecision(activeMessages)
- if(incidentHelp)return replyToJunior(incidentHelp)
- const switchDecision=decideMuriloSwitch(body.messages,agent)
- if(switchDecision)return replyToJunior(switchDecision)
- // Em cotação Auto/RE já qualificada, pedir aceite de passagem antes de abrir
- // opções de franquia, prometer cotação por aqui ou prolongar sem finalidade.
- const readyQuote=offerReadyAutoReHandoff(body.messages,agent)
- if(readyQuote)return replyToJunior(readyQuote)
+ // Para movimentação de beneficiários, a confirmação de identidade e a
+ // escolha do contrato têm prioridade sobre follow-ups genéricos de serviço.
+ // Isso impede que a resposta à prova documental recaia em personal_lookup.
  if(isStandaloneNewRequest(last.text)){
    return replyToJunior({agent:'clara',reply:'Claro! 💙 Como posso ajudar com a sua nova solicitação?',humanHandoff:false,handoff:null})
  }
@@ -428,11 +421,42 @@ export async function respondValidated(body,res,pin=null){
    if(document.status==='invalid'||document.status==='multiple')return respond({agent:'clara',
      reply:document.status==='multiple'?'Para sua segurança, informe apenas um CPF ou CNPJ do titular do plano.':'O documento informado não passou na validação de formato. Pode conferir e enviar novamente o CPF ou CNPJ do titular?',
      humanHandoff:false,handoff:null})
-   const proof=extractVerificationProof(activeMessages,document.type)
-   let verification
+   // Uma prova já aceita pode sair da última mensagem. Reutilizar somente
+   // a prova vinculada ao MESMO documento no protocolo atual e pedir à
+   // gestão uma NOVA validação, sem afirmar identidade pelo histórico.
+   const proof=extractVerificationProof(activeMessages,document.type)||
+    priorVerificationProof(activeMessages,document)
+   const trustedMovementRef=validVerificationRef(body.verification_ref)?body.verification_ref:null
+   let verification,adapter='legacy'
    try{
      verification=await juniorIdentityContext(body.conversation_id,body.protocolo,document,proof,AbortSignal.timeout(13000))
+     // O painel do Junior pode ter validado o cliente, mas o legado
+     // devolvido a este fluxo pode não disponibilizar a mesma confirmação.
+     // Se existir referência assinada e vinculada ao protocolo, confirmar
+     // novamente pelo V4; não transpor um status UI para autorização de API.
+     if(verification.status!=='verified'&&trustedMovementRef&&
+        process.env.PHOENIX_ONE_V4_VERIFIED_CONTEXT==='true'&&
+        !['verification_failed','too_many_attempts','invalid_document','protocol_not_open'].includes(verification.status)){
+       verification=await juniorIdentityContext(body.conversation_id,body.protocolo,document,null,
+        AbortSignal.timeout(7000),{v4:true,verificationRef:trustedMovementRef,purpose:'service'})
+       adapter='v4'
+     }
    }catch{verification={status:'unavailable'}}
+   console.info('phoenix_movement_identity_lookup',JSON.stringify({
+    status:verification.status,adapter,product:backoffice.product||'unspecified',
+    proofPresent:Boolean(proof),verified:verification.status==='verified',
+    contractListAvailable:verification.status==='verified'&&
+     (adapter==='legacy'||verification.field_scopes?.includes('policies.read')===true)
+   }))
+   if(verification.status==='verified'&&adapter==='v4'&&
+      !verification.field_scopes?.includes('policies.read')){
+     return respond({agent:'clara',
+      reply:'Sua identidade foi confirmada, mas a consulta não liberou a lista de planos necessária para esta movimentação. Vou direcionar seu pedido ao Backoffice para conferir o contrato, sem realizar nenhuma alteração.',
+      humanHandoff:true,handoff:{
+       department:'backoffice',reason:'Identidade confirmada; consulta de contratos sem permissão',
+       summary:'Solicitação de '+backoffice.type+' de '+(backoffice.relation||'beneficiário')+' em '+(backoffice.product||'seguro não especificado')+'. Identidade confirmada pela gestão, mas sem permissão de lista contratual nesta consulta. Backoffice deve validar o contrato antes de agir. Nenhuma movimentação executada.'
+      }})
+   }
    if(verification.status==='verification_required'&&['birth_date','cep'].includes(verification.method)&&
      (verification.attemptsLeft===null||verification.attemptsLeft>0)){
      const question=verification.method==='birth_date'?
@@ -442,13 +466,17 @@ export async function respondValidated(body,res,pin=null){
        humanHandoff:false,handoff:null})
    }
    if(verification.status!=='verified'){
-     // Nunca listar ou selecionar apólices sem uma resposta verified vinculada ao
-     // protocolo e ao documento; a pessoa do Backoffice fará a validação manual.
+     // Se o painel já marcou identidade como confirmada, não a negar.
+     // Mas também não a aceitar como autorização contratual sem VERIFIED
+     // confirmado pela Bridge neste protocolo. Nunca listar apólices.
+     const blocked=['verification_failed','too_many_attempts','invalid_document'].includes(verification.status)
      return respond({agent:'clara',
-       reply:'Não consegui concluir a validação de identidade pelo sistema neste momento. Vou direcionar seu atendimento ao Backoffice para conferência manual, sem exibir planos ou realizar a movimentação.',
+       reply:blocked?
+        'Não consegui confirmar a autorização desta consulta com segurança. Vou encaminhar seu pedido ao Backoffice para conferência, sem exibir contratos nem realizar a exclusão.':
+        'Não consegui concluir a consulta de confirmação do cadastro e do contrato para esta movimentação. Vou solicitar conferência pelo Backoffice, sem afirmar que sua identidade foi recusada e sem realizar nenhuma alteração.',
        humanHandoff:true,handoff:{
          department:'backoffice',reason:'Validação de identidade para movimentação não concluída',
-         summary:'Solicitação de '+backoffice.type+' de '+(backoffice.relation||'beneficiário')+' em '+(backoffice.product||'seguro não especificado')+'. Validação digital não concluída. Conferir titularidade e contratos antes de selecionar plano ou realizar qualquer movimentação.'
+         summary:'Solicitação de '+backoffice.type+' de '+(backoffice.relation||'beneficiário')+' em '+(backoffice.product||'seguro não especificado')+'. Consulta de identidade/contrato sem autorização VERIFIED utilizável no protocolo (motivo: '+verification.status+'). Conferir titularidade e contratos na gestão antes de qualquer movimentação.'
        }})
    }
    // Se o cliente confirmou uma oferta DEPOIS da seleção do plano, reconstituir
@@ -471,6 +499,16 @@ export async function respondValidated(body,res,pin=null){
    console.info('phoenix_backoffice_intake',JSON.stringify({category:backoffice.type,stage:backoffice.stage||'status_handoff',handoff:shouldTransfer}))
    return replyToJunior({agent:'clara',reply:backoffice.reply,humanHandoff:shouldTransfer,handoff:shouldTransfer?{department:backoffice.department,reason:backoffice.reason,summary:backoffice.summary}:null})
  }
+ const productHelp=productIncidentFollowupDecision(activeMessages)
+ if(productHelp)return replyToJunior(productHelp)
+ const incidentHelp=productIncidentContext(activeMessages)?null:incidentFollowupDecision(activeMessages)
+ if(incidentHelp)return replyToJunior(incidentHelp)
+ const switchDecision=decideMuriloSwitch(body.messages,agent)
+ if(switchDecision)return replyToJunior(switchDecision)
+ // Em cotação Auto/RE já qualificada, pedir aceite de passagem antes de abrir
+ // opções de franquia, prometer cotação por aqui ou prolongar sem finalidade.
+ const readyQuote=offerReadyAutoReHandoff(body.messages,agent)
+ if(readyQuote)return replyToJunior(readyQuote)
  // Murilo: não depender de uma nova consulta à Bridge a CADA resposta.
  // Somente flags efêmeras (sem números, seguradora, vigência ou prêmio) de
  // uma verificação 'verified' da Bridge, vinculadas ao protocolo e documento,
