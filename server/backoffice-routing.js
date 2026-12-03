@@ -37,20 +37,24 @@ const movementKind=text=>{
  // Quando o cliente interrompe uma cotação para INCLUIR/EXCLUIR um
  // beneficiário de um plano existente, a movimentação é prioritária.
  // "incluir cobertura/assistência na cotação" continua sendo comercial.
- const beneficiaryChange=/\b(?:excluir|exclusao|retirar|remover|desvincular|incluir|inclusao|adicionar|cadastrar)\b/.test(t)&&
+ const beneficiaryChange=/\b(?:excluir|exclusao|retirar|remover|desvincular|incluir|inclusao|adicionar|cadastrar|cancelar|cancelamento|tirar)\b/.test(t)&&
   /\b(?:beneficiari[oa]s?|dependentes?|titulares?|funcionari[oa]s?|colaborador(?:es|as)?|filh[oa]s?|espos[ao]s?|conjuge)\b/.test(t)&&
   /\b(?:plano|saude|odonto|odontologic[ao]|cadastro|apolice)\b/.test(t)
  // "Quero incluir minha esposa NA COTAÇÃO" é cadastro de proposta,
  // não inclusão operacional em apólice vigente.
  const enrollingInQuote=/\b(?:incluir|inclusao|adicionar|cadastrar)\b.{0,100}\b(?:na cotacao|no orcamento|na proposta|na simulacao|para cotar)\b/.test(t)
  if(isQuote&&isQuoteScope&&(!beneficiaryChange||enrollingInQuote))return null
+ // "Cancelar o PLANO" não é "excluir a dependente". Somente classificar
+ // cancelar/tirar como exclusão quando houver dependente + plano existente.
+ if(/\b(?:cancelar|cancelamento|tirar)\b/.test(t)&&!beneficiaryChange)return null
  if(/\b(?:como funciona|quais documentos|documentacao necessaria|qual o prazo|quanto tempo|tenho uma duvida|gostaria de saber|queria saber|como fazer|pode me explicar)\b/.test(t))return null
  if(!movementSubjects.test(t))return null
  if(/\b(?:seguro auto|automovel|veiculo|carro|residencial|sinistro)\b/.test(t)&&!/\b(?:saude|odonto|beneficiari|dependente|funcionario|colaborador)\b/.test(t))return null
  const action=/\b(?:preciso|quero|gostaria|necessito|solicito|solicitar|peco|pode|podem|favor|pedido|ajuda)\b/.test(t)||
-   /\b(?:inclusao|exclusao|alteracao cadastral|movimentacao)\b/.test(t)
+   /\b(?:inclusao|exclusao|alteracao cadastral|movimentacao)\b/.test(t)||
+  beneficiaryChange&&/\b(?:cancelamento|cancelar|tirar)\b/.test(t)
  if(!action)return null
- return /\b(?:excluir|exclusao|retirar|remover|desvincular|dar baixa)\b/.test(t)?'exclusao':
+ return /\b(?:excluir|exclusao|retirar|remover|desvincular|dar baixa|cancelar|cancelamento|tirar)\b/.test(t)?'exclusao':
   /\b(?:incluir|inclusao|adicionar|cadastrar|colocar|admissao)\b/.test(t)?'inclusao':
   /\b(?:alterar|alteracao|corrigir|atualizar|mudanca|mudar|ajustar|migrar|transferir)\b/.test(t)?'alteracao':null
 }
