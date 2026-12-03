@@ -133,7 +133,14 @@ export function enforceHumanHandoffConsent(payload,messages){
  const source=String(payload.reply||'')
  const issue=/\b(?:n[aã]o consegui|n[aã]o foi poss[ií]vel|indispon[ií]vel|sem identifica[cç][aã]o|n[aã]o localizei)\b/i.test(source)
  const initial=source.split(/(?<=[.!?])\s+/)[0]||''
- const prefix=issue&&/\b(?:n[aã]o consegui|n[aã]o foi poss[ií]vel|indispon[ií]vel)\b/i.test(initial)?initial.slice(0,180).trim()+' ':''
+ // Preservar o resultado REAL da gestão no convite: identidade VERIFIED
+ // sem plano da categoria não é falha de autenticação. Não permitir que
+ // o convite padrão apague a distinção e confunda o cliente.
+ const verifiedWithoutContract=/^sua identidade foi confirmada\b/.test(fold(initial))&&
+  /\b(?:nao localizei um plano|nao liberou a lista de planos)\b/.test(fold(initial))
+ const keepContext=verifiedWithoutContract||
+  issue&&/\b(?:n[aã]o consegui|n[aã]o foi poss[ií]vel|indispon[ií]vel)\b/i.test(initial)
+ const prefix=keepContext?initial.slice(0,260).trim()+' ':''
 
  return {...payload,reply:prefix+'Posso encaminhar você à equipe de '+label+' para continuar o atendimento?',humanHandoff:false,handoff:null,consentPending:true}
 }
