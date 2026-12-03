@@ -487,7 +487,7 @@ export async function respondValidated(body,res,pin=null){
      const previousDecision=verifiedMovementDecision(backoffice,verification.policies||[],activeMessages.slice(0,-2))
      if(previousDecision.humanHandoff===true&&previousDecision.handoff?.department==='backoffice'){
        console.info('phoenix_admin_verified_handoff',JSON.stringify({identityVerified:true,department:'backoffice'}))
-       return respond({...previousDecision,reply:'Recebi sua autorização. Vou solicitar ao Junior o encaminhamento ao Backoffice para continuar a análise. Nenhuma movimentação foi realizada pela IA.'})
+       return respond({...previousDecision,reply:'Recebi sua autorização. Vou solicitar ao sistema de gestão o encaminhamento ao Backoffice para continuar a análise. Nenhuma movimentação foi realizada pela IA.'})
      }
    }
    const decision=verifiedMovementDecision(backoffice,verification.policies||[],activeMessages)
