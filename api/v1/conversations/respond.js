@@ -473,7 +473,7 @@ export async function respondValidated(body,res,pin=null){
      return respond({agent:'clara',
        reply:blocked?
         'Não consegui confirmar a autorização desta consulta com segurança. Vou encaminhar seu pedido ao Backoffice para conferência, sem exibir contratos nem realizar a exclusão.':
-        'A consulta necessária para localizar o plano não retornou uma confirmação suficiente para prosseguir. Vou encaminhar ao Backoffice para conferir o cadastro e o contrato, sem realizar nenhuma alteração.',
+        'Não consegui concluir a consulta de confirmação do cadastro e do contrato para esta movimentação. Vou solicitar conferência pelo Backoffice, sem afirmar que sua identidade foi recusada e sem realizar nenhuma alteração.',
        humanHandoff:true,handoff:{
          department:'backoffice',reason:'Validação de identidade para movimentação não concluída',
          summary:'Solicitação de '+backoffice.type+' de '+(backoffice.relation||'beneficiário')+' em '+(backoffice.product||'seguro não especificado')+'. Consulta de identidade/contrato sem autorização VERIFIED utilizável no protocolo (motivo: '+verification.status+'). Conferir titularidade e contratos na gestão antes de qualquer movimentação.'
