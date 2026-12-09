@@ -94,6 +94,18 @@ export function confirmedOfferHandoff(messages,selectedAgent='clara'){
  * quando a oferta de "Vendas da Phoenix" foi feita antes desta correção.
  * Nunca redireciona operações, dúvidas, protocolos sem aceite nem a Clara.
  */
+// O questionário aprovado trata Moto na família Auto, mas o resumo
+// comercial precisa preservar o ramo real, sem transformar Moto em Automóvel.
+function realProductForMoto(product,messages){
+ if(product!=='auto')return product
+ const declared=(Array.isArray(messages)?messages:[])
+  .filter(m=>m?.direction==='inbound'&&m?.author==='contact')
+  .map(m=>fold(m.text)).join(' ')
+ if(/\b(?:seguro (?:de )?moto|cotar (?:uma? )?moto|motocicleta)\b/.test(declared)&&
+    !/\b(?:seguro auto|seguro (?:de )?carro|automovel|cotar (?:um )?carro)\b/.test(declared))return 'moto'
+ return product
+}
+
 export function routeConfirmedMuriloQuote(payload,messages){
  if(payload?.agent!=='murilo'||payload.humanHandoff!==true||!payload.handoff)return payload
  const offered=fold(recentOutbound(messages))
@@ -101,8 +113,9 @@ export function routeConfirmedMuriloQuote(payload,messages){
   /\bequipe de (?:beneficios(?: da phoenix)?|vendas da phoenix|auto\/re)\b/.test(offered)||
   /\bconsultor\b/.test(offered)&&/\bconfirmar o produto\b/.test(offered))
  if(!quoteOffer||!isHumanHandoffConfirmed(messages))return payload
- const product=detectSdrQuoteProduct(messages)
- if(!product)return payload
+ const detected=detectSdrQuoteProduct(messages)
+ if(!detected)return payload
+ const product=realProductForMoto(detected,messages)
  if(!['comercial','beneficios','patrimonio'].includes(payload.handoff.department))return payload
  const patrimonial=['auto','moto','frota','residencial','fianca','viagem','bike','empresarial','equipamentos','rc','cyber','garantia','credito'].includes(product)
  const department=patrimonial?'patrimonio':'beneficios'
