@@ -270,22 +270,29 @@ export async function respondValidated(body,res,pin=null){
  // Responder de forma determinística, sem modelo, RAG ou inferência de assunto.
  const audioDecision=audioHandoffDecision(body)
  if(audioDecision)return replyToJunior(audioDecision)
+ // Sinistros e emergências preservam prioridade de segurança. Para apoio
+ // operacional NÃO urgente (exame, agendamento, rede), pedido explícito por
+ // colaborador pode seguir diretamente à fila, sem novo pedido de documento.
+ const namedPriorityContext=productIncidentContext(activeMessages)
+ const nonCriticalNamed=!namedPriorityContext||['saude_servico','odonto_servico','previdencia_servico'].includes(namedPriorityContext.kind)
+ if(nonCriticalNamed){
+  // Pedido DIRETO por colaborador: não depender da intenção inferida pelo
+  // modelo nem transformar nome em atribuição individual. Segurança de
+  // sinistro/urgência já foi processada acima. A gestão recebe só a fila.
+  const namedStaff=namedStaffRouting(activeMessages,{financeEnabled:financeDepartmentEnabled()})
+  if(namedStaff){
+   console.info('phoenix_named_staff_routing',JSON.stringify({
+    department:namedStaff.handoff?.department||null,
+    handoff:Boolean(namedStaff.humanHandoff)
+   }))
+   return replyToJunior(namedStaff,{namedStaffApproved:true})
+  }
+ }
  // Sinistro ou acidente real: segurança vem antes de nome, CPF ou consulta.
  const productSafety=productIncidentFirstDecision(activeMessages)
  if(productSafety)return replyToJunior(productSafety)
  const immediateSafety=productIncidentContext(activeMessages)?null:incidentFirstSafetyDecision(activeMessages)
  if(immediateSafety)return replyToJunior(immediateSafety)
- // Pedido DIRETO por colaborador: não depender da intenção inferida pelo
- // modelo nem transformar nome em atribuição individual. Segurança de
- // sinistro/urgência já foi processada acima. A gestão recebe só a fila.
- const namedStaff=namedStaffRouting(activeMessages,{financeEnabled:financeDepartmentEnabled()})
- if(namedStaff){
-  console.info('phoenix_named_staff_routing',JSON.stringify({
-   department:namedStaff.handoff?.department||null,
-   handoff:Boolean(namedStaff.humanHandoff)
-  }))
-  return replyToJunior(namedStaff,{namedStaffApproved:true})
- }
  // Quando o próprio cliente já apresentou o documento para um serviço,
  // não bloquear a validação para pedir nome nem descartar o documento.
  const documentArrival=documentContinuationState(activeMessages,agent)
