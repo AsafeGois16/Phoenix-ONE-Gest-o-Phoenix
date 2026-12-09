@@ -77,8 +77,12 @@ function clarify(staff){
 function choose(staff,text,financeEnabled){
  const t=fold(text)
  if(staff.multiple)return noHandoff('Você mencionou mais de uma pessoa. Com qual colaborador deseja falar?')
- if(staff.otherRole&&marketing(t)&&!quote(t))
-  return noHandoff('Entendi que você deseja falar com '+staff.name+' sobre Marketing. Ainda não há uma fila específica de Marketing habilitada nesta integração. Qual é o assunto para eu orientar seu atendimento?')
+ if(staff.otherRole){
+  if(marketing(t)&&!quote(t))
+   return noHandoff('Entendi que você deseja falar com '+staff.name+' sobre Marketing. Ainda não há uma fila específica de Marketing habilitada nesta integração. Qual é o assunto para eu orientar seu atendimento?')
+  if(!quote(t)||marketing(t))
+   return noHandoff('Para encaminhar corretamente sua solicitação relacionada a '+staff.name+', é sobre cotação de seguros ou Marketing?')
+ }
  if(staff.departments.length>1){
   if(quote(t)&&!service(t))return decision(staff,'beneficios',financeEnabled)
   if(service(t)&&!quote(t))return decision(staff,'backoffice',financeEnabled)
@@ -102,7 +106,7 @@ export function namedStaffRouting(messages,{financeEnabled=false}={}){
  if(!outbound(prior)||!/\bpara encaminhar corretamente sua solicitacao relacionada a\b/.test(fold(prior.text)))return null
  const priorRequest=[...list.slice(0,-2)].reverse().find(m=>inbound(m)&&matchName(m.text))
  const match=priorRequest?matchName(priorRequest.text):null
- if(!match||match.multiple||match.departments.length<2)return null
+ if(!match||match.multiple||(match.departments.length<2&&!match.otherRole))return null
  const topic=fold(last.text)
  return yes(topic)?clarify(match):choose(match,topic,financeEnabled)
 }
