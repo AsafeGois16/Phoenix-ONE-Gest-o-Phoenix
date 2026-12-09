@@ -5,7 +5,7 @@
  */
 export const STAFF_DIRECTORY=Object.freeze([
  {name:'Amanda',aliases:['amanda','amanda arrelaro'],departments:['backoffice']},
- {name:'Grazielle',aliases:['grazielle','grazielle moraes','grazi','grazy'],departments:['beneficios','backoffice']},
+ {name:'Grazielle',aliases:['grazielle','grazielle moraes','grazi'],departments:['beneficios','backoffice']},
  {name:'Kelly',aliases:['kelly','kelly moraes'],departments:['beneficios']},
  {name:'Asafe',aliases:['asafe','asafe gois','asafe dantas de gois'],departments:['beneficios'],otherRole:'marketing'},
  {name:'Carlos Moraes',aliases:['carlos','carlos moraes'],departments:['patrimonio']},
@@ -19,9 +19,9 @@ const fold=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
 const inbound=m=>m?.direction==='inbound'&&m.author==='contact'&&typeof m.text==='string'
 const outbound=m=>m?.direction==='outbound'&&m.author==='agent'&&typeof m.text==='string'
 const yes=t=>/^(?:sim|pode|sim pode|claro|confirmo|autorizo|pode ser|tudo bem)$/.test(t)
-const direct=/\b(?:quero|preciso|gostaria|queria|desejo|posso|poderia|consegue|consigo|tem como|me)\b.{0,95}\b(?:falar|conversar|transferir|encaminhar|passar|chamar|contato)\b/
+const direct=/\b(?:quero|preciso|gostaria|queria|desejo|posso|pode|poderia|consegue|consigo|tem como|me)\b.{0,95}\b(?:falar|conversar|transferir|transfere|encaminhar|encaminhe|passar|passe|chamar|chame|contato)\b/
 const refusal=/\b(?:nao quero|nao gostaria|nao preciso|nao pode|nao me|prefiro nao)\b.{0,35}\b(?:falar|conversar|transferir|encaminhar)\b/
-const verb=/\b(?:falar|conversar|transferir|encaminhar|passar|chamar|contato)\b/g
+const verb=/\b(?:falar|conversar|transferir|transfere|encaminhar|encaminhe|passar|passe|chamar|chame|contato)\b/g
 const quote=t=>/\b(?:cotacao|cotar|orcamento|contratar|contratacao|plano novo|novo plano|nova proposta|venda|comercial|proposta comercial)\b/.test(t)
 const service=t=>/\b(?:backoffice|implantacao|inclusao|exclusao|dependente|beneficiario|atendimento|autorizacao|reembolso|exame|consulta medica|rede credenciada|carteirinha|movimentacao|alteracao cadastral)\b/.test(t)
 const marketing=t=>/\b(?:marketing|instagram|publicidade|campanha|anuncio|rede social|site|divulgacao)\b/.test(t)
@@ -44,16 +44,18 @@ function matchName(text){
      const between=t.slice(end,at).trim()
      if(at<end||at-end>55||/\b(?:sobre|a respeito|referente|assunto|contra)\b/.test(between))continue
      if(!/^(?:(?:com|para|ao|a|o|pela|pelo|diretamente|por favor|em|contato|me|seu|sua)\s*)*$/.test(between))continue
-     matches.push({staff,length:name.length})
+     matches.push({staff,length:name.length,start:at,end:at+name.length})
     }
    }
   }
  }
  if(!matches.length)return null
  matches.sort((a,b)=>b.length-a.length)
- // Carlos e Carlos Eduardo: escolher o alias mais específico, não duas pessoas.
- const max=matches[0].length,unique=new Set(matches.filter(m=>m.length===max).map(m=>m.staff.name))
- return unique.size>1?{multiple:true}:matches[0].staff
+ // Um alias mais longo no MESMO trecho (Carlos Eduardo) prevalece sobre Carlos.
+ // Nomes separados ('Amanda e Grazielle') exigem esclarecimento, não escolha.
+ const strongest=matches.filter(m=>!matches.some(other=>other!==m&&other.length>m.length&&other.start<=m.start&&other.end>=m.end))
+ const unique=new Set(strongest.map(m=>m.staff.name))
+ return unique.size>1?{multiple:true}:strongest[0].staff
 }
 export function directStaffRequest(messages){
  const last=Array.isArray(messages)?messages.at(-1):null
