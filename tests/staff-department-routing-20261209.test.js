@@ -88,6 +88,11 @@ test('Marketing não é fila contratada: pedido ao Asafe sobre Instagram não ab
  assert.match(marketing.reply,/fila específica de Marketing/)
  const sales=route('Quero falar com o Asafe para uma cotação de Saúde')
  assert.equal(sales.handoff.department,'beneficios')
+ const first=route('Quero falar com o Asafe')
+ assert.equal(first.humanHandoff,false)
+ assert.match(first.reply,/cotação de seguros ou Marketing/)
+ const followup=namedStaffRouting([inc('Quero falar com o Asafe'),out(first.reply),inc('É para uma cotação')])
+ assert.equal(followup.handoff.department,'beneficios')
 })
 test('Não confundir nome mencionado, negativa ou nome de agente IA com pedido humano',()=>{
  for(const text of [
@@ -98,6 +103,18 @@ test('Não confundir nome mencionado, negativa ou nome de agente IA com pedido h
   assert.equal(directStaffRequest(msg(text)),null,text)
   assert.equal(route(text),null,text)
  }
+})
+test('Não selecionar colaborador arbitrariamente quando o cliente cita dois nomes',()=>{
+ const multi=route('Quero falar com Amanda e Grazielle')
+ assert.equal(multi.humanHandoff,false)
+ assert.equal(multi.handoff,null)
+ assert.match(multi.reply,/mais de uma pessoa/)
+ const other=route('Quero falar com o Carlos Eduardo ou Gabriel')
+ assert.equal(other.humanHandoff,false)
+})
+test('Aceitar solicitações coloquiais de passagem pelo nome',()=>{
+ assert.equal(route('Pode me transferir para a Amanda')?.handoff?.department,'backoffice')
+ assert.equal(route('Me transfere para o Gabriel')?.handoff?.department,'patrimonio')
 })
 test('Moto segue patrimônio no mapeamento comercial (inclusive fallback legado)',()=>{
  assert.equal(LEGACY_COMMERCIAL_ROUTES.Moto.department,'patrimonio')
