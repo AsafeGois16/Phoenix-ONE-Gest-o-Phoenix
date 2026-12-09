@@ -196,8 +196,10 @@ export async function respondValidated(body,res,pin=null){
   // consentimento. A decisão foi validada no diretório determinístico.
   if(!directCommercial&&!isAudioOnlyNotice(last)&&!namedStaffApproved)payload=routeBenefitsToBackoffice(payload,activeMessages)
   if(!directCommercial&&!isAudioOnlyNotice(last)&&!namedStaffApproved)payload=enforceHumanHandoffConsent(payload,body.messages)
-  if(!directCommercial&&!isAudioOnlyNotice(last))payload=enrichConfirmedIncidentHandoff(payload,body.messages)
-  if(!directCommercial&&!isAudioOnlyNotice(last))payload=enrichProductIncidentHandoff(payload,activeMessages)
+  // A solicitação nominal já traz resumo e preferências corretos. Um
+  // enriquecedor de sinistro/serviço não pode apagar o nome solicitado.
+  if(!directCommercial&&!isAudioOnlyNotice(last)&&!namedStaffApproved)payload=enrichConfirmedIncidentHandoff(payload,body.messages)
+  if(!directCommercial&&!isAudioOnlyNotice(last)&&!namedStaffApproved)payload=enrichProductIncidentHandoff(payload,activeMessages)
   if(!directCommercial&&!isAudioOnlyNotice(last)&&!namedStaffApproved)payload=routeBenefitsToBackoffice(payload,activeMessages)
   payload=guardCommercialQuoteClosing(payload,body.messages)
   // Handoff humano de cotação Auto/RE pertence à fila patrimonio do Junior.
