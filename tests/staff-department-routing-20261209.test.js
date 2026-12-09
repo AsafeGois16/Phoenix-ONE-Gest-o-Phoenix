@@ -155,3 +155,13 @@ test('API: somente Clara respeita a mesma solicitação direta',async()=>{
  assert.equal(response.data.handoff.department,'patrimonio')
  assert.equal(response.data.humanHandoff,true)
 })
+
+test('Segurança de Sinistros Auto tem prioridade sobre pedido nominal por Gabriel',async()=>{
+ const response=res()
+ await respondValidated(body([inc('Bati o carro, tenho feridos e quero falar com o Gabriel')]),response,pin)
+ assert.equal(response.statusCode,200)
+ assert.equal(response.data.agent,'clara')
+ assert.equal(response.data.humanHandoff,false)
+ assert.equal(response.data.handoff,null)
+ assert.match(response.data.reply,/socorro|segurança|feridos|local seguro/i)
+})
