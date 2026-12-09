@@ -80,7 +80,7 @@ export function confirmedOfferHandoff(messages,selectedAgent='clara'){
   // pode estar no MESMO balão da oferta antiga; não classificá-lo como fila.
   if(!product)return null // esclarecer o produto, nunca enviar à fila fictícia
   if(!department||department==='comercial'){
-   const patrimonial=['auto','frota','residencial','fianca','viagem','bike','empresarial','equipamentos','rc','cyber','garantia','credito'].includes(product)
+   const patrimonial=['auto','moto','frota','residencial','fianca','viagem','bike','empresarial','equipamentos','rc','cyber','garantia','credito'].includes(product)
    department=patrimonial?'patrimonio':'beneficios'
   }
  }
@@ -104,7 +104,7 @@ export function routeConfirmedMuriloQuote(payload,messages){
  const product=detectSdrQuoteProduct(messages)
  if(!product)return payload
  if(!['comercial','beneficios','patrimonio'].includes(payload.handoff.department))return payload
- const patrimonial=['auto','frota','residencial','fianca','viagem','bike','empresarial','equipamentos','rc','cyber','garantia','credito'].includes(product)
+ const patrimonial=['auto','moto','frota','residencial','fianca','viagem','bike','empresarial','equipamentos','rc','cyber','garantia','credito'].includes(product)
  const department=patrimonial?'patrimonio':'beneficios'
  const baseSummary=payload.handoff.summary||'Solicitação de cotação confirmada pelo cliente.'
  // Caso o cliente não tenha informado todas as idades, não prolongar a
