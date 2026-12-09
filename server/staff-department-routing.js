@@ -55,7 +55,16 @@ function matchName(text){
  // Nomes separados ('Amanda e Grazielle') exigem esclarecimento, não escolha.
  const strongest=matches.filter(m=>!matches.some(other=>other!==m&&other.length>m.length&&other.start<=m.start&&other.end>=m.end))
  const unique=new Set(strongest.map(m=>m.staff.name))
- return unique.size>1?{multiple:true}:strongest[0].staff
+ if(unique.size>1)return {multiple:true}
+ // Segundo colaborador ligado por "e/ou" no mesmo pedido: não escolher
+ // automaticamente o primeiro ("Amanda e Grazielle").
+ for(const other of STAFF_DIRECTORY){
+  if(other.name===strongest[0].staff.name)continue
+  for(const alias of other.aliases){
+   if(new RegExp('\\b(?:e|ou)\\s+(?:a\\s+|o\\s+)?'+fold(alias)+'\\b').test(t))return {multiple:true}
+  }
+ }
+ return strongest[0].staff
 }
 export function directStaffRequest(messages){
  const last=Array.isArray(messages)?messages.at(-1):null
