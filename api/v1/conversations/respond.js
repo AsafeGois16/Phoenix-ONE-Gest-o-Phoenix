@@ -272,6 +272,11 @@ export async function respondValidated(body,res,pin=null){
  // Responder de forma determinística, sem modelo, RAG ou inferência de assunto.
  const audioDecision=audioHandoffDecision(body)
  if(audioDecision)return replyToJunior(audioDecision)
+ // Sinistro Auto com feridos/risco mantém a pergunta de segurança
+ // ANTES de qualquer pedido nominal (Gabriel/Carlos). Para sinistros de
+ // outras categorias, productIncidentFirstDecision segue abaixo.
+ const immediateSafety=productIncidentContext(activeMessages)?null:incidentFirstSafetyDecision(activeMessages)
+ if(immediateSafety)return replyToJunior(immediateSafety)
  // Sinistros e emergências preservam prioridade de segurança. Para apoio
  // operacional NÃO urgente (exame, agendamento, rede), pedido explícito por
  // colaborador pode seguir diretamente à fila, sem novo pedido de documento.
@@ -293,8 +298,6 @@ export async function respondValidated(body,res,pin=null){
  // Sinistro ou acidente real: segurança vem antes de nome, CPF ou consulta.
  const productSafety=productIncidentFirstDecision(activeMessages)
  if(productSafety)return replyToJunior(productSafety)
- const immediateSafety=productIncidentContext(activeMessages)?null:incidentFirstSafetyDecision(activeMessages)
- if(immediateSafety)return replyToJunior(immediateSafety)
  // Quando o próprio cliente já apresentou o documento para um serviço,
  // não bloquear a validação para pedir nome nem descartar o documento.
  const documentArrival=documentContinuationState(activeMessages,agent)
