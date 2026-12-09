@@ -10,7 +10,8 @@ import {selectConversationAgent,classifyConversationIntent,hasExplicitConversati
 import {firstClaraForNewQuote} from '../../../server/first-clara-concierge.js'
 import {refineCommercialReply,refineUnverifiedIdentityClaim} from '../../../server/global-agent-safety.js'
 import {normalizeHandoffDecision} from '../../../server/handoff-policy.js'
-import {financialSecondCopyDecision,shouldReuseProtocolDocument,needsVerifiedFinancialLookup} from '../../../server/financial-routing.js'
+import {financialSecondCopyDecision,shouldReuseProtocolDocument,needsVerifiedFinancialLookup,financeDepartmentEnabled} from '../../../server/financial-routing.js'
+import {namedStaffRouting} from '../../../server/staff-department-routing.js'
 import {incidentContext,incidentFirstSafetyDecision,incidentFollowupDecision,incidentVerifiedDecision,enrichConfirmedIncidentHandoff} from '../../../server/incident-routing.js'
 import {productIncidentContext,productIncidentFirstDecision,productIncidentFollowupDecision,productIncidentVerifiedDecision,enrichProductIncidentHandoff} from '../../../server/incident-product-routing.js'
 import {routeBenefitsToBackoffice} from '../../../server/benefits-handoff-routing.js'
@@ -151,7 +152,7 @@ export async function respondValidated(body,res,pin=null){
  // sobre palavras como "cotação" e qualquer hint comercial do Junior.
  if(isAdministrativeMovementRequest(last?.text)||incidentContext(activeMessages)||productIncidentContext(activeMessages))agent='clara'
  let introTask=null
- const replyToJunior=async payload=>{
+ const replyToJunior=async (payload,{namedStaffApproved=false}={})=>{
   // Only confirmed outbound introductions are stored. A proposal in Sugestão
   // mode must not be treated as delivered until Junior reports it in history.
   if(claraOnly&&payload?.agent!=='clara')return jsonResponse(res,503,{error:'orchestration_agent_mismatch'})
@@ -190,11 +191,16 @@ export async function respondValidated(body,res,pin=null){
   // Não exigir aceite adicional de algo cujo conteúdo a IA não conhece.
   // Benefícios: Saúde, Odonto, Vida e correlatos têm Backoffice como fila humana.
   // Não remapear áudios: o destino do áudio sem transcrição vem do Junior.
-  if(!directCommercial&&!isAudioOnlyNotice(last))payload=routeBenefitsToBackoffice(payload,activeMessages)
-  if(!directCommercial&&!isAudioOnlyNotice(last))payload=enforceHumanHandoffConsent(payload,body.messages)
-  if(!directCommercial&&!isAudioOnlyNotice(last))payload=enrichConfirmedIncidentHandoff(payload,body.messages)
-  if(!directCommercial&&!isAudioOnlyNotice(last))payload=enrichProductIncidentHandoff(payload,activeMessages)
-  if(!directCommercial&&!isAudioOnlyNotice(last))payload=routeBenefitsToBackoffice(payload,activeMessages)
+  // Uma solicitação NOMINAL inequívoca, feita pelo próprio cliente,
+  // não é convertida pelo classificador de Benefícios, nem pede um segundo
+  // consentimento. A decisão foi validada no diretório determinístico.
+  if(!directCommercial&&!isAudioOnlyNotice(last)&&!namedStaffApproved)payload=routeBenefitsToBackoffice(payload,activeMessages)
+  if(!directCommercial&&!isAudioOnlyNotice(last)&&!namedStaffApproved)payload=enforceHumanHandoffConsent(payload,body.messages)
+  // A solicitação nominal já traz resumo e preferências corretos. Um
+  // enriquecedor de sinistro/serviço não pode apagar o nome solicitado.
+  if(!directCommercial&&!isAudioOnlyNotice(last)&&!namedStaffApproved)payload=enrichConfirmedIncidentHandoff(payload,body.messages)
+  if(!directCommercial&&!isAudioOnlyNotice(last)&&!namedStaffApproved)payload=enrichProductIncidentHandoff(payload,activeMessages)
+  if(!directCommercial&&!isAudioOnlyNotice(last)&&!namedStaffApproved)payload=routeBenefitsToBackoffice(payload,activeMessages)
   payload=guardCommercialQuoteClosing(payload,body.messages)
   // Handoff humano de cotação Auto/RE pertence à fila patrimonio do Junior.
   // Inclui o nome declarado pelo cliente no resumo, nunca inferido do telefone.
@@ -204,7 +210,7 @@ export async function respondValidated(body,res,pin=null){
   payload=routeConfirmedMuriloQuote(payload,body.messages)
   // Contrato Junior 25/11: uma renovação nunca entra como lead de nova cotação.
   // Aplicar APÓS as normalizações de rota e de aceite humano.
-  if(!isAudioOnlyNotice(last))payload=tagRenewalHandoff(payload,activeMessages)
+  if(!isAudioOnlyNotice(last)&&!namedStaffApproved)payload=tagRenewalHandoff(payload,activeMessages)
   if(payload.humanHandoff)console.info('phoenix_handoff_proposed',JSON.stringify({agent:payload.agent,department:payload.handoff?.department||null}))
   let reply=String(payload.reply||'')
   reply=omitRepeatedAgentIntroduction(reply,payload.agent,seen)
@@ -266,11 +272,32 @@ export async function respondValidated(body,res,pin=null){
  // Responder de forma determinística, sem modelo, RAG ou inferência de assunto.
  const audioDecision=audioHandoffDecision(body)
  if(audioDecision)return replyToJunior(audioDecision)
+ // Sinistro Auto com feridos/risco mantém a pergunta de segurança
+ // ANTES de qualquer pedido nominal (Gabriel/Carlos). Para sinistros de
+ // outras categorias, productIncidentFirstDecision segue abaixo.
+ const immediateSafety=productIncidentContext(activeMessages)?null:incidentFirstSafetyDecision(activeMessages)
+ if(immediateSafety)return replyToJunior(immediateSafety)
+ // Sinistros e emergências preservam prioridade de segurança. Para apoio
+ // operacional NÃO urgente (exame, agendamento, rede), pedido explícito por
+ // colaborador pode seguir diretamente à fila, sem novo pedido de documento.
+ const namedPriorityContext=productIncidentContext(activeMessages)
+ const nonCriticalNamed=!namedPriorityContext||['saude_servico','odonto_servico','previdencia_servico'].includes(namedPriorityContext.kind)
+ if(nonCriticalNamed){
+  // Pedido DIRETO por colaborador: não depender da intenção inferida pelo
+  // modelo nem transformar nome em atribuição individual. Segurança de
+  // sinistro/urgência já foi processada acima. A gestão recebe só a fila.
+  const namedStaff=namedStaffRouting(activeMessages,{financeEnabled:financeDepartmentEnabled()})
+  if(namedStaff){
+   console.info('phoenix_named_staff_routing',JSON.stringify({
+    department:namedStaff.handoff?.department||null,
+    handoff:Boolean(namedStaff.humanHandoff)
+   }))
+   return replyToJunior(namedStaff,{namedStaffApproved:true})
+  }
+ }
  // Sinistro ou acidente real: segurança vem antes de nome, CPF ou consulta.
  const productSafety=productIncidentFirstDecision(activeMessages)
  if(productSafety)return replyToJunior(productSafety)
- const immediateSafety=productIncidentContext(activeMessages)?null:incidentFirstSafetyDecision(activeMessages)
- if(immediateSafety)return replyToJunior(immediateSafety)
  // Quando o próprio cliente já apresentou o documento para um serviço,
  // não bloquear a validação para pedir nome nem descartar o documento.
  const documentArrival=documentContinuationState(activeMessages,agent)
