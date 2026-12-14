@@ -109,6 +109,6 @@ export function withOutOfHoursHandoffNotice(payload,now=new Date(),closedDates='
  if(schedule.open)return payload
  const current=String(payload.reply||'').trim()
  if(/pr[oó]ximo dia [uú]til|pr[oó]ximo expediente|fora do expediente/i.test(current))return payload
- const suffix='Nosso atendimento humano está fora do expediente neste momento. A continuidade pela equipe responsável está prevista a partir de '+schedule.formattedNext+', às '+schedule.nextStart+', conforme a fila de atendimento. O expediente regular é de segunda a sexta-feira, das 08h30 às 17h30, com exceções em feriados, recessos e horários especiais.'
+ const suffix='Nosso atendimento humano está fora do expediente neste momento. A continuidade pela equipe responsável está prevista a partir de '+schedule.formattedNext+', às '+schedule.nextStart.replace(':','h')+', conforme a fila de atendimento. O expediente regular é de segunda a sexta-feira, das 08h30 às 17h30, com exceções em feriados, recessos e horários especiais.'
  return {...payload,reply:current?current+'\n\n'+suffix:suffix}
 }
