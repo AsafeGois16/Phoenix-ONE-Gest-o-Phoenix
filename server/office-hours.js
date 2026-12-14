@@ -104,8 +104,8 @@ export function humanSupportSchedule(now=new Date(),closedDates=''){
 }
 /** Simulação determinística no horário de São Paulo, sem depender do fuso do navegador. */
 export function humanSupportScheduleAt(day,time,closedDates=''){
- const validDay=/^\\d{4}-\\d{2}-\\d{2}$/.test(day)&&toISO(utcDay(...day.split('-').map(Number)))===day
- const validTime=/^(?:[01]\\d|2[0-3]):[0-5]\\d$/.test(time)
+ const validDay=/^\d{4}-\d{2}-\d{2}$/.test(day)&&toISO(utcDay(...day.split('-').map(Number)))===day
+ const validTime=/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)
  if(!validDay||!validTime)throw new Error('invalid_office_calendar_input')
  return scheduleForLocal({date:day,minutes:Number(time.slice(0,2))*60+Number(time.slice(3))},closedDates)
 }
@@ -138,7 +138,7 @@ function dayHolidayName(day){
 }
 const printableWindow=window=>window?pad(Math.floor(window[0]/60))+':'+pad(window[0]%60)+'–'+pad(Math.floor(window[1]/60))+':'+pad(window[1]%60):null
 export function officeDayInfo(day,closedDates=''){
- if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(day)||toISO(utcDay(...day.split('-').map(Number)))!==day)
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||toISO(utcDay(...day.split('-').map(Number)))!==day)
   throw new Error('invalid_office_calendar_input')
  const closed=extraClosedDates(closedDates)
  const special=Object.prototype.hasOwnProperty.call(SPECIAL_HOURS_2026,day)
@@ -171,7 +171,7 @@ export function simulateAttendanceHandoff({date,time,department='backoffice',age
   throw new Error('invalid_office_calendar_input')
  const schedule=humanSupportScheduleAt(date,time,closedDates)
  const base='Recebi as informações da sua solicitação. Vou solicitar o encaminhamento à equipe de '+labels[department]+' para a continuidade do atendimento.'
- return {agent,department,schedule,reply:schedule.open?base:base+'\\n\\n'+outOfHoursHumanNotice(schedule)}
+ return {agent,department,schedule,reply:schedule.open?base:base+'\n\n'+outOfHoursHumanNotice(schedule)}
 }
 /**
  * Só adiciona aviso no FINAL da triagem, quando há handoff humano.
