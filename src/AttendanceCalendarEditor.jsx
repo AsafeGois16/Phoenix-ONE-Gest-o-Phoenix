@@ -1,4 +1,4 @@
-import React,{useEffect,useState} from 'react'
+import React,{useEffect,useRef,useState} from 'react'
 import {CalendarDays,CheckCircle2,Clock3,Info,LockKeyhole,RefreshCcw,Save,ShieldCheck,Trash2} from 'lucide-react'
 
 const shortDate=d=>d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4)
@@ -17,12 +17,16 @@ export default function AttendanceCalendarEditor({day,baseline,override,session,
  const [success,setSuccess]=useState('')
  const [error,setError]=useState('')
  const [confirmDelete,setConfirmDelete]=useState(false)
+ const previousDay=useRef(day)
  useEffect(()=>{
+  const changedDay=previousDay.current!==day
+  previousDay.current=day
   setType(override?.type||'closed')
   setStart(override?.start||'08:30')
   setEnd(override?.end||'12:00')
   setUntil(day);setLabel(override?.label||'')
-  setSuccess('');setError('');setConfirmDelete(false)
+  if(changedDay){setSuccess('');setError('')}
+  setConfirmDelete(false)
  },[day,override?.type,override?.start,override?.end,override?.label])
  const count=dayCount(day,until)
  const valid=canEdit&&calendarState==='ready'&&count>=1&&count<=31&&
