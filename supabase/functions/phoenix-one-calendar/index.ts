@@ -51,10 +51,23 @@ Deno.serve(async req=>{
    return new Response(null,{status:204,headers:HEADERS})
   }
   if(req.method==='GET'){
-   // Informações genéricas do expediente podem ser consultadas pelo servidor
-   // operacional, sem token de usuário e sem expor identidade de colaboradores.
+   // A operação é pública para cálculo de datas, mas MOTIVOS internos
+   // só são visíveis a um usuário autorizado do Phoenix ONE.
+   let authenticatedReader=false
+   const auth=req.headers.get('authorization')||''
+   const token=auth.startsWith('Bearer ')?auth.slice(7):''
+   if(token.length>=40&&URL&&ANON){
+    const supa=createClient(URL,ANON,{auth:{autoRefreshToken:false,persistSession:false}})
+    const {data:{user},error}=await supa.auth.getUser(token)
+    if(!error&&user){
+     const matched=await sql.unsafe("select 1 from phoenix_one.admin_users where user_id=$1::uuid limit 1",[user.id])
+     authenticatedReader=matched.length>0
+    }
+   }
    const overrides=await list()
-   return reply(200,{overrides})
+   return reply(200,{overrides:authenticatedReader?overrides:overrides.map(row=>({
+    ...row,label:row.type==='closed'?'Fechamento programado':'Expediente especial'
+   }))})
   }
   if(req.method!=='POST')return reply(405,{error:'method_not_allowed'})
   if(req.headers.get('origin')!==ORIGIN)return reply(403,{error:'origin_not_allowed'})
