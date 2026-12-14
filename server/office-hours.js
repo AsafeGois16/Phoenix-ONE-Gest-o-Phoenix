@@ -71,7 +71,15 @@ function isBusinessDay(day,closures){
 }
 // O fechamento configurado manualmente tem prioridade; exceções de abertura
 // podem funcionar mesmo aos sábados, mas não anulam feriados legais.
-function businessWindow(day,closures){
+function businessWindow(day,closures,overrides=[]){
+ const manual=Array.isArray(overrides)?overrides.find(x=>x?.date===day):null
+ if(manual?.type==='closed')return null
+ if(manual?.type==='open'){
+  const time=s=>typeof s==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s)?
+   Number(s.slice(0,2))*60+Number(s.slice(3)):null
+  const from=time(manual.start),to=time(manual.end)
+  if(from!==null&&to!==null&&from<to)return [from,to]
+ }
  if(closures.has(day))return null
  if(Object.prototype.hasOwnProperty.call(SPECIAL_HOURS_2026,day))return SPECIAL_HOURS_2026[day]
  return isBusinessDay(day,closures)?[OPEN_MINUTES,CLOSE_MINUTES]:null
@@ -86,28 +94,28 @@ function humanDate(day){
  * PHOENIX_ONE_CLOSED_DATES='2027-01-02,2027-02-15..2027-02-16'
  * Ponto facultativo de órgão público não significa fechamento da corretora.
  */
-function scheduleForLocal(local,closedDates=''){
+function scheduleForLocal(local,closedDates='',overrides=[]){
  const closed=extraClosedDates(closedDates)
- const window=businessWindow(local.date,closed)
+ const window=businessWindow(local.date,closed,overrides)
  const open=Boolean(window&&local.minutes>=window[0]&&local.minutes<window[1])
  if(open)return {open:true,next:null,reason:null}
  const reason=!window?'dia_nao_util':'fora_do_horario'
  let next=window&&local.minutes<window[0]?local.date:addDays(local.date,1)
- for(let tries=0;tries<370&&!businessWindow(next,closed);tries++)next=addDays(next,1)
- const nextWindow=businessWindow(next,closed)
+ for(let tries=0;tries<370&&!businessWindow(next,closed,overrides);tries++)next=addDays(next,1)
+ const nextWindow=businessWindow(next,closed,overrides)
  const start=nextWindow?nextWindow[0]:OPEN_MINUTES
  return {open:false,reason,next,nextStart:pad(Math.floor(start/60))+':'+pad(start%60),
   formattedNext:humanDate(next)}
 }
-export function humanSupportSchedule(now=new Date(),closedDates=''){
- return scheduleForLocal(localParts(now),closedDates)
+export function humanSupportSchedule(now=new Date(),closedDates='',overrides=[]){
+ return scheduleForLocal(localParts(now),closedDates,overrides)
 }
 /** Simulação determinística no horário de São Paulo, sem depender do fuso do navegador. */
-export function humanSupportScheduleAt(day,time,closedDates=''){
+export function humanSupportScheduleAt(day,time,closedDates='',overrides=[]){
  const validDay=/^\d{4}-\d{2}-\d{2}$/.test(day)&&toISO(utcDay(...day.split('-').map(Number)))===day
  const validTime=/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time)
  if(!validDay||!validTime)throw new Error('invalid_office_calendar_input')
- return scheduleForLocal({date:day,minutes:Number(time.slice(0,2))*60+Number(time.slice(3))},closedDates)
+ return scheduleForLocal({date:day,minutes:Number(time.slice(0,2))*60+Number(time.slice(3))},closedDates,overrides)
 }
 const FIXED_HOLIDAY_NAMES=Object.freeze({
  '01-01':'Confraternização Universal',
@@ -137,39 +145,41 @@ function dayHolidayName(day){
  return ''
 }
 const printableWindow=window=>window?pad(Math.floor(window[0]/60))+':'+pad(window[0]%60)+'–'+pad(Math.floor(window[1]/60))+':'+pad(window[1]%60):null
-export function officeDayInfo(day,closedDates=''){
+export function officeDayInfo(day,closedDates='',overrides=[]){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||toISO(utcDay(...day.split('-').map(Number)))!==day)
   throw new Error('invalid_office_calendar_input')
  const closed=extraClosedDates(closedDates)
  const special=Object.prototype.hasOwnProperty.call(SPECIAL_HOURS_2026,day)
- const window=businessWindow(day,closed)
+ const manual=Array.isArray(overrides)?overrides.find(x=>x?.date===day):null
+ const window=businessWindow(day,closed,overrides)
  const holiday=dayHolidayName(day)
  const weekend=[0,6].includes(utcDay(...day.split('-').map(Number)).getUTCDay())
- const kind=closed.has(day)?'recesso':
+ const kind=manual?(window?'especial':'recesso'):
+  closed.has(day)?'recesso':
   special?(window?'especial':'recesso'):
   holiday?'feriado':
   weekend?'fim_de_semana':'normal'
- const label=closed.has(day)?'Fechamento programado':
+ const label=manual?.label||(closed.has(day)?'Fechamento programado':
   special?SPECIAL_LABELS_2026[day]:
-  holiday|| (weekend?'Fim de semana':'Expediente regular')
- return {date:day,kind,label,hours:printableWindow(window),
+  holiday|| (weekend?'Fim de semana':'Expediente regular'))
+ return {date:day,kind,label,managed:!!manual,hours:printableWindow(window),
   open:Boolean(window),start:window?pad(Math.floor(window[0]/60))+':'+pad(window[0]%60):null,
   end:window?pad(Math.floor(window[1]/60))+':'+pad(window[1]%60):null}
 }
-export function officeMonthInfo(year,month,closedDates=''){
+export function officeMonthInfo(year,month,closedDates='',overrides=[]){
  if(!Number.isInteger(year)||year<2025||year>2035||!Number.isInteger(month)||month<1||month>12)
   throw new Error('invalid_office_calendar_input')
  const total=new Date(Date.UTC(year,month,0)).getUTCDate()
- return Array.from({length:total},(_,i)=>officeDayInfo(iso(year,month,i+1),closedDates))
+ return Array.from({length:total},(_,i)=>officeDayInfo(iso(year,month,i+1),closedDates,overrides))
 }
 export function outOfHoursHumanNotice(schedule){
  return 'Nosso atendimento humano está fora do expediente neste momento. A continuidade pela equipe responsável está prevista a partir de '+schedule.formattedNext+', às '+schedule.nextStart.replace(':','h')+', conforme a fila de atendimento. O expediente regular é de segunda a sexta-feira, das 08h30 às 17h30, com exceções em feriados, recessos e horários especiais.'
 }
-export function simulateAttendanceHandoff({date,time,department='backoffice',agent='clara'},closedDates=''){
+export function simulateAttendanceHandoff({date,time,department='backoffice',agent='clara'},closedDates='',overrides=[]){
  const labels={backoffice:'Backoffice',beneficios:'Benefícios',patrimonio:'Auto/RE'}
  if(!Object.prototype.hasOwnProperty.call(labels,department)||!['clara','murilo'].includes(agent))
   throw new Error('invalid_office_calendar_input')
- const schedule=humanSupportScheduleAt(date,time,closedDates)
+ const schedule=humanSupportScheduleAt(date,time,closedDates,overrides)
  const base='Recebi as informações da sua solicitação. Vou solicitar o encaminhamento à equipe de '+labels[department]+' para a continuidade do atendimento.'
  return {agent,department,schedule,reply:schedule.open?base:base+'\n\n'+outOfHoursHumanNotice(schedule)}
 }
@@ -177,9 +187,9 @@ export function simulateAttendanceHandoff({date,time,department='backoffice',age
  * Só adiciona aviso no FINAL da triagem, quando há handoff humano.
  * Mantém departamento, resumo, consenso, protocolo e payload intactos.
  */
-export function withOutOfHoursHandoffNotice(payload,now=new Date(),closedDates=''){
+export function withOutOfHoursHandoffNotice(payload,now=new Date(),closedDates='',overrides=[]){
  if(payload?.humanHandoff!==true||!payload?.handoff)return payload
- const schedule=humanSupportSchedule(now,closedDates)
+ const schedule=humanSupportSchedule(now,closedDates,overrides)
  if(schedule.open)return payload
  const current=String(payload.reply||'').trim()
  if(/pr[oó]ximo dia [uú]til|pr[oó]ximo expediente|fora do expediente/i.test(current))return payload
