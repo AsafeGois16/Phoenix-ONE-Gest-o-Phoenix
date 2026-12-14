@@ -55,7 +55,7 @@ export default function AttendanceCalendar({session,role}){
   setCalendarState('loading');setCalendarError('')
   try{
    if(!calendarUrl)throw Error('calendar_url_unavailable')
-   const response=await fetch(calendarUrl,{method:'GET',cache:'no-store',headers:{accept:'application/json'}})
+   const response=await fetch(calendarUrl,{method:'GET',cache:'no-store',headers:{accept:'application/json',apikey:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}})
    if(!response.ok)throw Error('calendar_query_unavailable')
    const json=await response.json()
    if(!Array.isArray(json.overrides))throw Error('calendar_invalid_response')
