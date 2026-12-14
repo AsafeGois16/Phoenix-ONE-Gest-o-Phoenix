@@ -83,6 +83,6 @@ test('painel é acessível no menu e continua atrás do login existente',()=>{
  const app=readFileSync(new URL('../src/App.jsx',import.meta.url),'utf8')
  const operations=readFileSync(new URL('../src/Operations.jsx',import.meta.url),'utf8')
  assert.match(app,/\['calendar','Calendário de Atendimento',CalendarDays\]/)
- assert.match(operations,/if\(page==='calendar'\)return <AttendanceCalendar\/>/)
+ assert.match(operations,/if\(page==='calendar'\)return <AttendanceCalendar session=\{session\} role=\{data.role\}\/>/)
  assert.ok(operations.indexOf("if(page==='calendar')")>operations.indexOf("if(!session)return"))
 })
