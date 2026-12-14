@@ -26,7 +26,7 @@ test('24 de dezembro encerra às 12h e só retoma em 26/12',()=>{
  assert.equal(humanSupportSchedule(sp('2026-12-24T12:00:00')).next,'2026-12-26')
  const p={agent:'clara',reply:'Encaminhamento solicitado.',humanHandoff:true,handoff:{department:'backoffice',reason:'Atendimento',summary:'Solicitação'}}
  const next=withOutOfHoursHandoffNotice(p,sp('2026-12-24T12:00:00'))
- assert.match(next.reply,/sábado \\(26\\/12\\/2026\\)/)
+ assert.ok(next.reply.includes('sábado (26/12/2026)'))
  assert.match(next.reply,/às 08h30/)
 })
 test('30/12 meio período, 31/12 folga; retorno 04/01/2027',()=>{
