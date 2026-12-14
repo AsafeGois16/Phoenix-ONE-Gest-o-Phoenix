@@ -12,6 +12,7 @@ import {refineCommercialReply,refineUnverifiedIdentityClaim} from '../../../serv
 import {normalizeHandoffDecision} from '../../../server/handoff-policy.js'
 import {financialSecondCopyDecision,shouldReuseProtocolDocument,needsVerifiedFinancialLookup,financeDepartmentEnabled} from '../../../server/financial-routing.js'
 import {namedStaffRouting} from '../../../server/staff-department-routing.js'
+import {withOutOfHoursHandoffNotice} from '../../../server/office-hours.js'
 import {incidentContext,incidentFirstSafetyDecision,incidentFollowupDecision,incidentVerifiedDecision,enrichConfirmedIncidentHandoff} from '../../../server/incident-routing.js'
 import {productIncidentContext,productIncidentFirstDecision,productIncidentFollowupDecision,productIncidentVerifiedDecision,enrichProductIncidentHandoff} from '../../../server/incident-product-routing.js'
 import {routeBenefitsToBackoffice} from '../../../server/benefits-handoff-routing.js'
@@ -211,6 +212,9 @@ export async function respondValidated(body,res,pin=null){
   // Contrato Junior 25/11: uma renovação nunca entra como lead de nova cotação.
   // Aplicar APÓS as normalizações de rota e de aceite humano.
   if(!isAudioOnlyNotice(last)&&!namedStaffApproved)payload=tagRenewalHandoff(payload,activeMessages)
+  // A IA conclui a triagem normalmente. Só no handoff humano, fora do expediente,
+  // informar o próximo dia útil em Guarulhos (incluindo feriados/recessos).
+  payload=withOutOfHoursHandoffNotice(payload,new Date(),process.env.PHOENIX_ONE_CLOSED_DATES)
   if(payload.humanHandoff)console.info('phoenix_handoff_proposed',JSON.stringify({agent:payload.agent,department:payload.handoff?.department||null}))
   let reply=String(payload.reply||'')
   reply=omitRepeatedAgentIntroduction(reply,payload.agent,seen)
