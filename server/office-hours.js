@@ -11,6 +11,16 @@ const FIXED_HOLIDAYS=new Set([
  '01-01','04-21','05-01','07-09','09-07','10-12',
  '11-02','11-15','11-20','12-08','12-25'
 ])
+
+// Expediente extraordinário autorizado para o fim de ano de 2026.
+// 26/12/2026 é sábado, mas a equipe funcionará excepcionalmente.
+// null = fechado o dia inteiro.
+const SPECIAL_HOURS_2026=Object.freeze({
+ '2026-12-24':[OPEN_MINUTES,12*60],
+ '2026-12-26':[OPEN_MINUTES,CLOSE_MINUTES],
+ '2026-12-30':[OPEN_MINUTES,12*60],
+ '2026-12-31':null
+})
 const pad=n=>String(n).padStart(2,'0')
 const iso=(year,month,day)=>year+'-'+pad(month)+'-'+pad(day)
 const utcDay=(year,month,day)=>new Date(Date.UTC(year,month-1,day,12))
@@ -59,6 +69,13 @@ function isBusinessDay(day,closures){
  const dow=utcDay(...day.split('-').map(Number)).getUTCDay()
  return dow!==0&&dow!==6&&!isHoliday(day,closures)
 }
+// O fechamento configurado manualmente tem prioridade; exceções de abertura
+// podem funcionar mesmo aos sábados, mas não anulam feriados legais.
+function businessWindow(day,closures){
+ if(closures.has(day))return null
+ if(Object.prototype.hasOwnProperty.call(SPECIAL_HOURS_2026,day))return SPECIAL_HOURS_2026[day]
+ return isBusinessDay(day,closures)?[OPEN_MINUTES,CLOSE_MINUTES]:null
+}
 function humanDate(day){
  const d=utcDay(...day.split('-').map(Number))
  const weekday=new Intl.DateTimeFormat('pt-BR',{timeZone:'UTC',weekday:'long'}).format(d)
@@ -66,18 +83,21 @@ function humanDate(day){
 }
 /**
  * Feriados e recessos adicionais só se aplicam se a Phoenix os configurar:
- * PHOENIX_ONE_CLOSED_DATES='2026-12-24,2026-12-31..2027-01-03'
+ * PHOENIX_ONE_CLOSED_DATES='2027-01-02,2027-02-15..2027-02-16'
  * Ponto facultativo de órgão público não significa fechamento da corretora.
  */
 export function humanSupportSchedule(now=new Date(),closedDates=''){
  const local=localParts(now),closed=extraClosedDates(closedDates)
- const business=isBusinessDay(local.date,closed)
- const open=business&&local.minutes>=OPEN_MINUTES&&local.minutes<CLOSE_MINUTES
+ const window=businessWindow(local.date,closed)
+ const open=Boolean(window&&local.minutes>=window[0]&&local.minutes<window[1])
  if(open)return {open:true,next:null,reason:null}
- const reason=!business?'dia_nao_util':'fora_do_horario'
- let next=business&&local.minutes<OPEN_MINUTES?local.date:addDays(local.date,1)
- for(let tries=0;tries<370&&!isBusinessDay(next,closed);tries++)next=addDays(next,1)
- return {open:false,reason,next,formattedNext:humanDate(next)}
+ const reason=!window?'dia_nao_util':'fora_do_horario'
+ let next=window&&local.minutes<window[0]?local.date:addDays(local.date,1)
+ for(let tries=0;tries<370&&!businessWindow(next,closed);tries++)next=addDays(next,1)
+ const nextWindow=businessWindow(next,closed)
+ const start=nextWindow?nextWindow[0]:OPEN_MINUTES
+ return {open:false,reason,next,nextStart:pad(Math.floor(start/60))+':'+pad(start%60),
+  formattedNext:humanDate(next)}
 }
 /**
  * Só adiciona aviso no FINAL da triagem, quando há handoff humano.
@@ -89,6 +109,6 @@ export function withOutOfHoursHandoffNotice(payload,now=new Date(),closedDates='
  if(schedule.open)return payload
  const current=String(payload.reply||'').trim()
  if(/pr[oó]ximo dia [uú]til|pr[oó]ximo expediente|fora do expediente/i.test(current))return payload
- const suffix='Nosso atendimento humano funciona de segunda a sexta-feira, das 08h30 às 17h30, exceto feriados e recessos. Como estamos fora do expediente, a continuidade pela equipe responsável está prevista a partir de '+schedule.formattedNext+', às 08h30, conforme a fila de atendimento.'
+ const suffix='Nosso atendimento humano está fora do expediente neste momento. A continuidade pela equipe responsável está prevista a partir de '+schedule.formattedNext+', às '+schedule.nextStart+', conforme a fila de atendimento. O expediente regular é de segunda a sexta-feira, das 08h30 às 17h30, com exceções em feriados, recessos e horários especiais.'
  return {...payload,reply:current?current+'\n\n'+suffix:suffix}
 }
