@@ -5,6 +5,7 @@ import KnowledgeSiteMap from './KnowledgeSiteMap.jsx'
 import KnowledgeProgress from './KnowledgeProgress.jsx'
 import KnowledgeTranscription from './KnowledgeTranscription.jsx'
 import BrowserWhisperTranscription from './BrowserWhisperTranscription.jsx'
+import AttendanceCalendar from './AttendanceCalendar.jsx'
 import {labGuardFeedback} from './lab-guard-feedback.js'
 import {ragConversationTxt} from './rag-conversation-export.js'
 import {Activity,ArrowRight,BookOpen,BrainCircuit,Check,CheckCircle2,ChevronRight,Clock3,Database,Download,FileText,FolderOpen,History,KeyRound,Layers3,Lock,Plus,RefreshCcw,Save,Search,Send,ShieldCheck,Sparkles,Ticket,Upload,Link2,AudioLines,UserRound,Users,X} from 'lucide-react'
@@ -168,6 +169,7 @@ export default function Operations({page,onNavigate}){
  if(loading)return <div className="ops-paper ops-empty"><RefreshCcw size={25}/> Carregando os dados reais do Phoenix ONE…</div>
  if(!session)return <div className="ops-paper ops-login"><Lock size={24}/><h2>Entre no Phoenix ONE</h2><p>É necessário usar uma conta autorizada para consultar as bases e administrar os agentes.</p><form onSubmit={login}><label>E-mail<input type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)}/></label><label>Senha<input type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label><Btn type="submit" disabled={loginBusy}>{loginBusy?'Entrando…':'Acessar plataforma'}</Btn></form>{error&&<div className="ops-notice">{error}</div>}</div>
  if(!data)return <div className="ops-paper ops-empty"><Lock size={23}/><h3>Não foi possível carregar o ambiente</h3><p>{error}</p><Btn onClick={()=>load()}>Tentar novamente</Btn><Btn secondary onClick={()=>supa.auth.signOut()}>Sair</Btn></div>
+ if(page==='calendar')return <AttendanceCalendar/>
  if(page==='agents')return <AgentsPanel data={data} call={action} refresh={()=>load()}/>
  if(page==='knowledge')return <KnowledgePanel data={data} call={action} refresh={()=>load()} session={session}/>
  if(page==='memory')return <MemoryPanel data={data} call={action} refresh={()=>load()}/>
