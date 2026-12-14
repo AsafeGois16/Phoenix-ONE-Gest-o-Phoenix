@@ -1,7 +1,8 @@
-import React,{useMemo,useState} from 'react'
+import React,{useEffect,useMemo,useState} from 'react'
 import {CalendarDays,Clock3,ChevronLeft,ChevronRight,CheckCircle2,Info,MessageCircle,ShieldCheck,Copy,RefreshCcw,ArrowRight,Users2,Headphones,CalendarClock} from 'lucide-react'
 import {officeMonthInfo,officeDayInfo,simulateAttendanceHandoff,PHOENIX_TIME_ZONE} from '../server/office-hours.js'
 import './attendance-calendar.css'
+import AttendanceCalendarEditor from './AttendanceCalendarEditor.jsx'
 
 const DAYS=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom']
 const DEPARTMENTS=[{value:'backoffice',label:'Backoffice'},{value:'beneficios',label:'Benefícios'},{value:'patrimonio',label:'Auto/RE'}]
@@ -38,7 +39,7 @@ function changeDay(setSelected,setMonth,day){
  setSelected(day)
  setMonth(dateMonth(day))
 }
-export default function AttendanceCalendar(){
+export default function AttendanceCalendar({session,role}){
  const [initial]=useState(dateTodayInPhoenix)
  const [day,setDay]=useState(initial.date)
  const [time,setTime]=useState(initial.time)
@@ -46,10 +47,28 @@ export default function AttendanceCalendar(){
  const [department,setDepartment]=useState('backoffice')
  const [agent,setAgent]=useState('clara')
  const [copied,setCopied]=useState(false)
+ const [overrides,setOverrides]=useState([])
+ const [calendarState,setCalendarState]=useState('loading')
+ const [calendarError,setCalendarError]=useState('')
+ const calendarUrl=import.meta.env.VITE_SUPABASE_URL?import.meta.env.VITE_SUPABASE_URL+'/functions/v1/phoenix-one-calendar':''
+ const reloadCalendar=async()=>{
+  setCalendarState('loading');setCalendarError('')
+  try{
+   if(!calendarUrl)throw Error('calendar_url_unavailable')
+   const response=await fetch(calendarUrl,{method:'GET',cache:'no-store',headers:{accept:'application/json',apikey:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,Authorization:'Bearer '+session.access_token}})
+   if(!response.ok)throw Error('calendar_query_unavailable')
+   const json=await response.json()
+   if(!Array.isArray(json.overrides))throw Error('calendar_invalid_response')
+   setOverrides(json.overrides);setCalendarState('ready')
+  }catch{
+   setCalendarState('error');setCalendarError('Não foi possível consultar o calendário administrativo. O simulador apresenta apenas a programação padrão até reconectar.')
+  }
+ }
+ useEffect(()=>{reloadCalendar()},[])
  const [year,month]=monthCursor.split('-').map(Number)
- const days=useMemo(()=>officeMonthInfo(year,month),[year,month])
- const selectedInfo=useMemo(()=>officeDayInfo(day),[day])
- const simulation=useMemo(()=>simulateAttendanceHandoff({date:day,time,department,agent}),[day,time,department,agent])
+ const days=useMemo(()=>officeMonthInfo(year,month,'',overrides),[year,month,overrides])
+ const selectedInfo=useMemo(()=>officeDayInfo(day,'',overrides),[day,overrides])
+ const simulation=useMemo(()=>simulateAttendanceHandoff({date:day,time,department,agent},'',overrides),[day,time,department,agent,overrides])
  const notable=days.filter(item=>!['normal','fim_de_semana'].includes(item.kind))
  const startOffset=(new Date(Date.UTC(year,month-1,1,12)).getUTCDay()+6)%7
  const output=simulation.reply
@@ -72,6 +91,11 @@ export default function AttendanceCalendar(){
    </div>
    <div className="ac-hero-icon"><CalendarClock size={86} strokeWidth={1}/></div>
   </section>
+  <div className={'ac-calendar-state '+(calendarState==='error'?'error':calendarState==='ready'?'ready':'loading')}>
+    {calendarState==='ready'?<><CheckCircle2 size={17}/> Exceções administrativas sincronizadas com o banco do Phoenix ONE</>:
+     calendarState==='loading'?<><RefreshCcw size={17}/> Consultando exceções administrativas…</>:
+     <><Info size={17}/><span>{calendarError}</span><button type="button" onClick={reloadCalendar}>Tentar novamente</button></>}
+   </div>
   <div className="ac-summary">
    <article><div className="ac-summary-icon auto"><MessageCircle size={21}/></div><div><span>Triagem por IA</span><strong>Fora do expediente</strong><small>Clara e Murilo · conforme o canal habilitado</small></div></article>
    <article><div className="ac-summary-icon human"><Headphones size={21}/></div><div><span>Equipe humana</span><strong>08h30 às 17h30</strong><small>Segunda a sexta · exceto exceções</small></div></article>
@@ -91,7 +115,7 @@ export default function AttendanceCalendar(){
       className={'ac-day '+info.kind+(info.date===day?' selected':'')+(info.date===initial.date?' today':'')}
       onClick={()=>{setDay(info.date);setCopied(false)}}>
        <span className="ac-day-number">{Number(info.date.slice(8))}</span>
-       <small>{info.kind==='especial'?'Especial':info.kind==='feriado'?'Feriado':info.kind==='recesso'?'Fechado':info.kind==='fim_de_semana'?'—':info.hours?.endsWith('12:00')?'Até 12h':'Aberto'}</small>
+       <small>{info.managed?'Editado':info.kind==='especial'?'Especial':info.kind==='feriado'?'Feriado':info.kind==='recesso'?'Fechado':info.kind==='fim_de_semana'?'—':info.hours?.endsWith('12:00')?'Até 12h':'Aberto'}</small>
       </button>)}
     </div>
     <div className="ac-legend"><span><i className="ac-dot normal"/>Normal</span><span><i className="ac-dot especial"/>Especial</span><span><i className="ac-dot feriado"/>Feriado</span><span><i className="ac-dot recesso"/>Fechado</span></div>
@@ -132,6 +156,12 @@ export default function AttendanceCalendar(){
     <div className="ac-disclaimer"><Info size={17}/><p><strong>Simulação, não atendimento real.</strong> O texto inicial é ilustrativo; o aviso de expediente é gerado pela mesma lógica utilizada nas transferências do Phoenix ONE. O simulador não abre tickets, não envia WhatsApp e não confirma a aceitação pelo sistema de gestão.</p></div>
    </section>
   </div>
-  <div className="ac-footer"><Users2 size={18}/><span>Os horários especiais aprovados para 24, 26, 30 e 31 de dezembro de 2026 já estão refletidos. Esta tela é de consulta: alterações futuras de calendário e recessos adicionais dependem de publicação/configuração no sistema.</span><ArrowRight size={16}/></div>
+  <AttendanceCalendarEditor
+   day={day} baseline={selectedInfo} override={overrides.find(o=>o.date===day)}
+   session={session} role={role} apiUrl={calendarUrl}
+   calendarState={calendarState} onChange={list=>{setOverrides(list);setCalendarState('ready');setCopied(false)}}
+   onReload={reloadCalendar}
+  />
+  <div className="ac-footer"><Users2 size={18}/><span>Os horários especiais aprovados para 24, 26, 30 e 31 de dezembro de 2026 já estão refletidos. Administradores podem cadastrar fechamentos, aberturas e horários especiais nesta tela. As alterações são salvas no banco do Phoenix ONE e reutilizadas pelos agentes na continuidade de atendimentos.</span><ArrowRight size={16}/></div>
  </div>
 }

@@ -13,6 +13,7 @@ import {normalizeHandoffDecision} from '../../../server/handoff-policy.js'
 import {financialSecondCopyDecision,shouldReuseProtocolDocument,needsVerifiedFinancialLookup,financeDepartmentEnabled} from '../../../server/financial-routing.js'
 import {namedStaffRouting} from '../../../server/staff-department-routing.js'
 import {withOutOfHoursHandoffNotice} from '../../../server/office-hours.js'
+import {readOfficeCalendarOverrides} from '../../../server/remote-office-calendar.js'
 import {incidentContext,incidentFirstSafetyDecision,incidentFollowupDecision,incidentVerifiedDecision,enrichConfirmedIncidentHandoff} from '../../../server/incident-routing.js'
 import {productIncidentContext,productIncidentFirstDecision,productIncidentFollowupDecision,productIncidentVerifiedDecision,enrichProductIncidentHandoff} from '../../../server/incident-product-routing.js'
 import {routeBenefitsToBackoffice} from '../../../server/benefits-handoff-routing.js'
@@ -214,7 +215,21 @@ export async function respondValidated(body,res,pin=null){
   if(!isAudioOnlyNotice(last)&&!namedStaffApproved)payload=tagRenewalHandoff(payload,activeMessages)
   // A IA conclui a triagem normalmente. Só no handoff humano, fora do expediente,
   // informar o próximo dia útil em Guarulhos (incluindo feriados/recessos).
-  payload=withOutOfHoursHandoffNotice(payload,new Date(),process.env.PHOENIX_ONE_CLOSED_DATES)
+  if(payload?.humanHandoff===true&&payload?.handoff&&process.env.VERCEL_ENV==='production'){
+   const overrides=await readOfficeCalendarOverrides()
+   if(overrides===null){
+    // Não informar data potencialmente errada quando as exceções estão indisponíveis.
+    // O encaminhamento preserva fila/consentimento e continua operacional.
+    const answer=String(payload.reply||'').trim()
+    if(!/calendário.*indisponível|continuidade conforme o próximo expediente/i.test(answer))
+     payload={...payload,reply:answer+'\n\nA equipe responsável dará continuidade conforme o próximo expediente da Phoenix. A data de retorno será confirmada pela equipe.'}
+   }else{
+    payload=withOutOfHoursHandoffNotice(payload,new Date(),process.env.PHOENIX_ONE_CLOSED_DATES,overrides)
+   }
+  }else{
+   // Ambiente de testes ou preview, sem rede externa no build.
+   payload=withOutOfHoursHandoffNotice(payload,new Date(),process.env.PHOENIX_ONE_CLOSED_DATES)
+  }
   if(payload.humanHandoff)console.info('phoenix_handoff_proposed',JSON.stringify({agent:payload.agent,department:payload.handoff?.department||null}))
   let reply=String(payload.reply||'')
   reply=omitRepeatedAgentIntroduction(reply,payload.agent,seen)
