@@ -19,7 +19,7 @@ export async function readOfficeCalendarOverrides({
   return null
  try{
   const res=await fetcher(base.origin+'/functions/v1/phoenix-one-calendar',{
-   method:'GET',headers:{accept:'application/json'},signal:AbortSignal.timeout(timeout),cache:'no-store'
+   method:'GET',headers:{accept:'application/json',apikey:process.env.VITE_SUPABASE_PUBLISHABLE_KEY||''},signal:AbortSignal.timeout(timeout),cache:'no-store'
   })
   if(!res.ok)return null
   const json=await res.json()
