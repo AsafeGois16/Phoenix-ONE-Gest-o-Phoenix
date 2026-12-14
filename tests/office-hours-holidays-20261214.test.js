@@ -13,8 +13,29 @@ test('sábado retorna próxima segunda-feira',()=>{
 test('sexta 17h30 retorna próxima segunda-feira',()=>{
  assert.equal(humanSupportSchedule(sp('2026-12-18T17:30:00')).next,'2026-12-21')
 })
-test('sexta-feira de Natal 2026 volta segunda',()=>{
- assert.equal(humanSupportSchedule(sp('2026-12-25T11:00:00')).next,'2026-12-28')
+test('Natal 2026 fechado; sábado 26 é expediente extraordinário',()=>{
+ assert.equal(humanSupportSchedule(sp('2026-12-25T11:00:00')).next,'2026-12-26')
+ assert.equal(humanSupportSchedule(sp('2026-12-26T08:29:00')).next,'2026-12-26')
+ assert.equal(humanSupportSchedule(sp('2026-12-26T11:00:00')).open,true)
+ assert.equal(humanSupportSchedule(sp('2026-12-26T17:30:00')).next,'2026-12-28')
+})
+test('24 de dezembro encerra às 12h e só retoma em 26/12',()=>{
+ assert.equal(humanSupportSchedule(sp('2026-12-24T08:29:00')).next,'2026-12-24')
+ assert.equal(humanSupportSchedule(sp('2026-12-24T11:59:00')).open,true)
+ assert.equal(humanSupportSchedule(sp('2026-12-24T12:00:00')).open,false)
+ assert.equal(humanSupportSchedule(sp('2026-12-24T12:00:00')).next,'2026-12-26')
+ const p={agent:'clara',reply:'Encaminhamento solicitado.',humanHandoff:true,handoff:{department:'backoffice',reason:'Atendimento',summary:'Solicitação'}}
+ const next=withOutOfHoursHandoffNotice(p,sp('2026-12-24T12:00:00'))
+ assert.match(next.reply,/sábado \\(26\\/12\\/2026\\)/)
+ assert.match(next.reply,/às 08h30/)
+})
+test('30/12 meio período, 31/12 folga; retorno 04/01/2027',()=>{
+ assert.equal(humanSupportSchedule(sp('2026-12-30T11:59:00')).open,true)
+ assert.equal(humanSupportSchedule(sp('2026-12-30T12:00:00')).next,'2027-01-04')
+ assert.equal(humanSupportSchedule(sp('2026-12-31T11:00:00')).next,'2027-01-04')
+ assert.equal(humanSupportSchedule(sp('2027-01-01T11:00:00')).next,'2027-01-04')
+ assert.equal(humanSupportSchedule(sp('2027-01-02T11:00:00')).next,'2027-01-04')
+ assert.equal(humanSupportSchedule(sp('2027-01-04T08:30:00')).open,true)
 })
 test('8 de dezembro é feriado municipal de Guarulhos',()=>{
  assert.equal(humanSupportSchedule(sp('2026-12-08T11:00:00')).next,'2026-12-09')
