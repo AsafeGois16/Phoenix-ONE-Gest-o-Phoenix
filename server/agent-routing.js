@@ -1,3 +1,4 @@
+import {policyChangeRequest} from './policy-change-intent.js'
 import {isAdministrativeMovementRequest} from './backoffice-routing.js'
 import {isHealthNetworkPreference} from './health-network-preference.js'
 /**
@@ -28,6 +29,7 @@ const SALES_PATTERNS=[
 function intent(text){
  const value=fold(text)
  if(!value)return 'neutral'
+ if(policyChangeRequest(value))return 'service'
  // Inclusão/exclusão de beneficiário em plano EXISTENTE prevalece mesmo que
  // a frase comece com "antes de continuar a cotação". A solicitação deixa de
  // ser comercial e precisa passar por Clara antes de qualquer Backoffice.

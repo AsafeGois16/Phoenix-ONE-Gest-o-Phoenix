@@ -1,3 +1,5 @@
+import {policyChangeContext} from '../../../server/policy-change-intent.js'
+import {policyChangeDecision} from '../../../server/policy-change.js'
 import {authenticateJunior,bridge,juniorIdentityContext,redact,uuidValid,validAgent,safeText,jsonResponse} from '../../../server/junior-v1.js'
 import {customerFacingManagementText} from '../../../server/customer-facing-terminology.js'
 import {validJuniorProtocol,hasOutboundProtocolMismatch} from '../../../server/protocol-contract.js'
@@ -153,6 +155,8 @@ export async function respondValidated(body,res,pin=null){
  // Pedido REAL de inclusão/exclusão durante uma cotação tem prioridade
  // sobre palavras como "cotação" e qualquer hint comercial do Junior.
  if(isAdministrativeMovementRequest(last?.text)||incidentContext(activeMessages)||productIncidentContext(activeMessages))agent='clara'
+ const change=policyChangeContext(activeMessages)
+ if(change)agent='clara'
  let introTask=null
  const replyToJunior=async (payload,{namedStaffApproved=false}={})=>{
   // Only confirmed outbound introductions are stored. A proposal in Sugestão
@@ -212,7 +216,7 @@ export async function respondValidated(body,res,pin=null){
   payload=routeConfirmedMuriloQuote(payload,body.messages)
   // Contrato Junior 25/11: uma renovação nunca entra como lead de nova cotação.
   // Aplicar APÓS as normalizações de rota e de aceite humano.
-  if(!isAudioOnlyNotice(last)&&!namedStaffApproved)payload=tagRenewalHandoff(payload,activeMessages)
+  if(!change&&!isAudioOnlyNotice(last)&&!namedStaffApproved)payload=tagRenewalHandoff(payload,activeMessages)
   // A IA conclui a triagem normalmente. Só no handoff humano, fora do expediente,
   // informar o próximo dia útil em Guarulhos (incluindo feriados/recessos).
   if(payload?.humanHandoff===true&&payload?.handoff&&process.env.VERCEL_ENV==='production'){
@@ -301,6 +305,9 @@ export async function respondValidated(body,res,pin=null){
  // colaborador pode seguir diretamente à fila, sem novo pedido de documento.
  const namedPriorityContext=productIncidentContext(activeMessages)
  const nonCriticalNamed=!namedPriorityContext||['saude_servico','odonto_servico','previdencia_servico'].includes(namedPriorityContext.kind)
+ if(change&&!namedPriorityContext&&!incidentContext(activeMessages)&&!introState?.blocked){
+  return replyToJunior(await policyChangeDecision(change,activeMessages,body))
+ }
  if(nonCriticalNamed){
   // Pedido DIRETO por colaborador: não depender da intenção inferida pelo
   // modelo nem transformar nome em atribuição individual. Segurança de
